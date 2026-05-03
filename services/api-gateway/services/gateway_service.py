@@ -1,0 +1,119 @@
+"""API Gateway orchestration service."""
+
+import logging
+from datetime import datetime, timezone
+import httpx
+from core.config import get_settings
+from core.history import history_manager
+from domain.models import GatewayResult
+
+logger = logging.getLogger(__name__)
+settings = get_settings()
+
+
+class GatewayService:
+    """Orchestrates calls between NL2SQL and Query services."""
+
+    async def ask(self, question: str) -> GatewayResult:
+        """Full pipeline: NL → SQL → Execute → Response."""
+        logger.info(f"[Gateway] Processing question: '{question}'")
+
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            # Step 1: Call NL2SQL service
+            try:
+                nl2sql_resp = await client.post(
+                    f"{settings.NL2SQL_SERVICE_URL}/generate-sql",
+                    json={"query": question},
+                )
+                nl2sql_data = nl2sql_resp.json()
+            except Exception as e:
+                logger.error(f"[Gateway] NL2SQL service error: {e}")
+                return GatewayResult(
+                    success=False,
+                    error=f"NL2SQL service unavailable: {str(e)}",
+                )
+
+            if not nl2sql_data.get("success"):
+                error = nl2sql_data.get("error", "SQL generation failed")
+                history_manager.log_query(question, "", "", False)
+                return GatewayResult(
+                    success=False,
+                    error=error,
+                    metadata={
+                        "intermediate_steps": nl2sql_data.get("intermediate_steps", []),
+                    },
+                )
+
+            sql_query = nl2sql_data["sql_query"]
+            explanation = nl2sql_data["explanation"]
+            selected_tables = nl2sql_data.get("selected_tables", [])
+            intermediate_steps = nl2sql_data.get("intermediate_steps", [])
+
+            # Step 2: Call Query service
+            try:
+                query_resp = await client.post(
+                    f"{settings.QUERY_SERVICE_URL}/execute",
+                    json={"sql_query": sql_query},
+                )
+                query_data = query_resp.json()
+            except Exception as e:
+                logger.error(f"[Gateway] Query service error: {e}")
+                history_manager.log_query(question, sql_query, explanation, False)
+                return GatewayResult(
+                    success=False,
+                    sql_query=sql_query,
+                    explanation=explanation,
+                    error=f"Query service unavailable: {str(e)}",
+                    metadata={
+                        "selected_tables": selected_tables,
+                        "intermediate_steps": intermediate_steps,
+                    },
+                )
+
+            if not query_data.get("success"):
+                error = query_data.get("error", "Query execution failed")
+                history_manager.log_query(question, sql_query, explanation, False)
+                return GatewayResult(
+                    success=False,
+                    sql_query=sql_query,
+                    explanation=explanation,
+                    error=error,
+                    metadata={
+                        "selected_tables": selected_tables,
+                        "intermediate_steps": intermediate_steps,
+                    },
+                )
+
+            row_count = query_data.get("row_count", 0)
+            history_manager.log_query(question, sql_query, explanation, True, row_count)
+
+            return GatewayResult(
+                success=True,
+                sql_query=sql_query,
+                explanation=explanation,
+                data={
+                    "columns": query_data.get("columns", []),
+                    "rows": query_data.get("rows", []),
+                    "row_count": row_count,
+                },
+                metadata={
+                    "selected_tables": selected_tables,
+                    "intermediate_steps": intermediate_steps,
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                },
+            )
+
+    async def explain(self, sql_query: str) -> dict:
+        """Explain a SQL query in natural language."""
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            try:
+                resp = await client.post(
+                    f"{settings.NL2SQL_SERVICE_URL}/explain",
+                    json={"sql_query": sql_query},
+                )
+                return resp.json()
+            except Exception as e:
+                return {"success": False, "error": str(e)}
+
+
+gateway_service = GatewayService()
