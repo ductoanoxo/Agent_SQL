@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     SERVICE_PORT: int = 8001
     SERVICE_HOST: str = "0.0.0.0"
     DEBUG: bool = False
+    KAFKA_BOOTSTRAP_SERVERS: str = "kafka:9092"
 
     @property
     def database_url(self) -> str:
