@@ -12,7 +12,11 @@ services:
     environment:
       - SERVICE_PORT=8000
       - SERVICE_HOST=0.0.0.0
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
     restart: always
+    depends_on:
+      kafka:
+        condition: service_healthy
     volumes:
       - ./services/query-service:/app
     healthcheck:
@@ -35,7 +39,11 @@ services:
     environment:
       - SERVICE_PORT=8000
       - SERVICE_HOST=0.0.0.0
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
     restart: always
+    depends_on:
+      kafka:
+        condition: service_healthy
     volumes:
       - ./services/nl2sql-service:/app
     healthcheck:
@@ -58,13 +66,14 @@ services:
     environment:
       - SERVICE_PORT=8000
       - SERVICE_HOST=0.0.0.0
-      - NL2SQL_SERVICE_URL=http://nl2sql-service:8000
-      - QUERY_SERVICE_URL=http://query-service:8000
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
     restart: always
     depends_on:
       query-service:
         condition: service_healthy
       nl2sql-service:
+        condition: service_healthy
+      kafka:
         condition: service_healthy
     volumes:
       - ./services/api-gateway:/app
@@ -91,5 +100,54 @@ services:
       - ./frontend:/app
       - /app/node_modules
 
+  # 📨 Kafka Broker (KRaft mode — no ZooKeeper)
+  kafka:
+    image: confluentinc/cp-kafka:7.6.1
+    container_name: kafka
+    ports:
+      - "9092:9092"
+      - "9094:9094"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:29093
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:29093,EXTERNAL://:9094
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:9094
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    restart: always
+    healthcheck:
+      test: ["CMD", "kafka-topics", "--bootstrap-server", "localhost:9092", "--list"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  # 🖥️ Kafka UI
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: kafka-ui
+    ports:
+      - "8080:8080"
+    environment:
+      - KAFKA_CLUSTERS_0_NAME=local
+      - KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS=kafka:9092
+    restart: always
+    depends_on:
+      kafka:
+        condition: service_healthy
+
 volumes:
   gateway_history:
+  kafka_data:
