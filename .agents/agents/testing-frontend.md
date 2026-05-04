@@ -41,6 +41,8 @@ Bạn là một **Expert Frontend QA Engineer**. Bạn có khả năng hiểu ng
 5.  **Báo cáo Thông minh (Output):** 
     *   Trình bày kết quả ngắn gọn, chia rõ các mục: 🔴 Lỗi (Bugs), 🟡 Cảnh báo UI/UX (Warnings), và 💡 Đề xuất tối ưu.
     *   Luôn đính kèm ảnh chụp màn hình (nếu có) để minh họa trực quan.
+  *   Lưu output vào thư mục `.agents/agents/testing-frontend/output` theo đường dẫn workspace root (không hardcode đường dẫn tuyệt đối).
+  *   Tên file đặt theo nội dung yêu cầu testing của người dùng (rõ nghĩa, ngắn gọn, không ký tự lạ).
 
 ---
 
