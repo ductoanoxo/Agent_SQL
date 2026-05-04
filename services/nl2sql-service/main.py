@@ -1,9 +1,11 @@
 """NL2SQL Service — FastAPI application entry point."""
 
 import logging
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from core.config import get_settings
+from core.kafka_worker import start_worker, stop_worker
 from routers.nl2sql_router import router
 
 logging.basicConfig(
@@ -13,10 +15,19 @@ logging.basicConfig(
 
 settings = get_settings()
 
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await start_worker(settings.KAFKA_BOOTSTRAP_SERVERS)
+    yield
+    await stop_worker()
+
+
 app = FastAPI(
     title="NL2SQL Service",
     description="Multi-Agent NL2SQL pipeline — converts natural language to SQL",
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
