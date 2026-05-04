@@ -70,5 +70,14 @@
     "explanation": "This query calculates the total revenue generated from orders placed in April 2023 by summing up the total amounts of those orders.",
     "success": true,
     "row_count": 1
+  },
+  {
+    "id": 9,
+    "timestamp": "2026-05-04T17:07:33.866457+00:00",
+    "question": "doanh thu th\u00e1ng 5",
+    "sql_query": "SELECT SUM(o.total_amount) AS total_revenue\nFROM orders o\nINNER JOIN order_items oi ON o.id = oi.order_id\nWHERE o.order_date >= '2023-05-01' AND o.order_date < '2023-06-01';",
+    "explanation": "This query calculates the total revenue generated from orders placed in May 2023 by summing up the total amounts of those orders.",
+    "success": true,
+    "row_count": 1
   }
 ]
