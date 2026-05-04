@@ -19,6 +19,10 @@ class Settings(BaseSettings):
     SERVICE_HOST: str = "0.0.0.0"
     DEBUG: bool = False
 
+    # Query limits
+    QUERY_TIMEOUT_MS: int = 30000
+    QUERY_MAX_ROWS: int = 1000
+
     @property
     def database_url(self) -> str:
         return (

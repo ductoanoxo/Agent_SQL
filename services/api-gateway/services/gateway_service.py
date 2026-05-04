@@ -35,7 +35,7 @@ class GatewayService:
 
             if not nl2sql_data.get("success"):
                 error = nl2sql_data.get("error", "SQL generation failed")
-                history_manager.log_query(question, "", "", False)
+                history_manager.log_query(question, "", "", False, source="ai")
                 return GatewayResult(
                     success=False,
                     error=error,
@@ -58,7 +58,7 @@ class GatewayService:
                 query_data = query_resp.json()
             except Exception as e:
                 logger.error(f"[Gateway] Query service error: {e}")
-                history_manager.log_query(question, sql_query, explanation, False)
+                history_manager.log_query(question, sql_query, explanation, False, source="ai")
                 return GatewayResult(
                     success=False,
                     sql_query=sql_query,
@@ -72,7 +72,7 @@ class GatewayService:
 
             if not query_data.get("success"):
                 error = query_data.get("error", "Query execution failed")
-                history_manager.log_query(question, sql_query, explanation, False)
+                history_manager.log_query(question, sql_query, explanation, False, source="ai")
                 return GatewayResult(
                     success=False,
                     sql_query=sql_query,
@@ -85,7 +85,16 @@ class GatewayService:
                 )
 
             row_count = query_data.get("row_count", 0)
-            history_manager.log_query(question, sql_query, explanation, True, row_count)
+            duration_ms = query_data.get("duration_ms", 0)
+            history_manager.log_query(
+                question,
+                sql_query,
+                explanation,
+                True,
+                row_count,
+                source="ai",
+                duration_ms=duration_ms,
+            )
 
             return GatewayResult(
                 success=True,
@@ -100,6 +109,9 @@ class GatewayService:
                     "selected_tables": selected_tables,
                     "intermediate_steps": intermediate_steps,
                     "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "duration_ms": duration_ms,
+                    "truncated": query_data.get("truncated", False),
+                    "source": "ai",
                 },
             )
 
@@ -114,6 +126,90 @@ class GatewayService:
                 return resp.json()
             except Exception as e:
                 return {"success": False, "error": str(e)}
+
+    async def manual_query(
+        self,
+        sql_query: str,
+        question: str | None = None,
+        sql_original: str | None = None,
+    ) -> GatewayResult:
+        """Execute a user-edited SQL query via the Query service."""
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            try:
+                query_resp = await client.post(
+                    f"{settings.QUERY_SERVICE_URL}/execute",
+                    json={"sql_query": sql_query},
+                )
+                query_data = query_resp.json()
+            except Exception as e:
+                logger.error(f"[Gateway] Query service error: {e}")
+                history_manager.log_query(
+                    question or "",
+                    sql_query,
+                    "",
+                    False,
+                    source="manual",
+                    sql_original=sql_original,
+                )
+                return GatewayResult(
+                    success=False,
+                    sql_query=sql_query,
+                    error=f"Query service unavailable: {str(e)}",
+                    metadata={
+                        "source": "manual",
+                        "sql_original": sql_original,
+                    },
+                )
+
+            if not query_data.get("success"):
+                error = query_data.get("error", "Query execution failed")
+                history_manager.log_query(
+                    question or "",
+                    sql_query,
+                    "",
+                    False,
+                    source="manual",
+                    sql_original=sql_original,
+                )
+                return GatewayResult(
+                    success=False,
+                    sql_query=sql_query,
+                    error=error,
+                    metadata={
+                        "source": "manual",
+                        "sql_original": sql_original,
+                    },
+                )
+
+            row_count = query_data.get("row_count", 0)
+            duration_ms = query_data.get("duration_ms", 0)
+            history_manager.log_query(
+                question or "",
+                sql_query,
+                "",
+                True,
+                row_count,
+                source="manual",
+                sql_original=sql_original,
+                duration_ms=duration_ms,
+            )
+
+            return GatewayResult(
+                success=True,
+                sql_query=sql_query,
+                data={
+                    "columns": query_data.get("columns", []),
+                    "rows": query_data.get("rows", []),
+                    "row_count": row_count,
+                },
+                metadata={
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "duration_ms": duration_ms,
+                    "truncated": query_data.get("truncated", False),
+                    "source": "manual",
+                    "sql_original": sql_original,
+                },
+            )
 
 
 gateway_service = GatewayService()

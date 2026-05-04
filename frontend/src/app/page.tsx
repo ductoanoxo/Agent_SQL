@@ -10,17 +10,30 @@ import AgentPipeline from '@/components/AgentPipeline';
 import DataTable from '@/components/DataTable';
 import ChartVisualization from '@/components/ChartVisualization';
 import LoadingSkeleton from '@/components/LoadingSkeleton';
-import { askQuestion } from '@/lib/api';
-import { AskResponse } from '@/types';
+import DashboardPanel from '@/components/DashboardPanel';
+import { askQuestion, runManualQuery, createDashboard, listDashboards, updateDashboard } from '@/lib/api';
+import { AskResponse, Dashboard, DashboardWidget } from '@/types';
 
 type AppState = 'idle' | 'loading' | 'success' | 'error';
 
 export default function HomePage() {
   const [state, setState] = useState<AppState>('idle');
   const [result, setResult] = useState<AskResponse | null>(null);
+  const [manualResult, setManualResult] = useState<AskResponse | null>(null);
+  const [manualSql, setManualSql] = useState<string>('');
+  const [manualError, setManualError] = useState<string>('');
+  const [manualRunning, setManualRunning] = useState<boolean>(false);
+  const [dashboard, setDashboard] = useState<Dashboard | null>(null);
+  const [dashboardLoading, setDashboardLoading] = useState<boolean>(false);
+  const [dashboardError, setDashboardError] = useState<string>('');
+  const [widgetData, setWidgetData] = useState<Record<string, AskResponse | null>>({});
+  const [widgetLoading, setWidgetLoading] = useState<Record<string, boolean>>({});
+  const [widgetError, setWidgetError] = useState<Record<string, string>>({});
   const [error, setError] = useState<string>('');
   const [apiOnline, setApiOnline] = useState<boolean | null>(null);
+  const [lastQuestion, setLastQuestion] = useState<string>('');
   const resultsRef = useRef<HTMLDivElement>(null);
+  const ownerId = 'public';
 
   // Check API health on mount
   useEffect(() => {
@@ -37,10 +50,28 @@ export default function HomePage() {
     checkHealth();
   }, []);
 
+  useEffect(() => {
+    const loadDashboards = async () => {
+      try {
+        const data = await listDashboards(ownerId, 1);
+        if (data.success && data.dashboards && data.dashboards.length > 0) {
+          setDashboard(data.dashboards[0]);
+        }
+      } catch (err) {
+        setDashboardError(err instanceof Error ? err.message : 'Failed to load dashboards');
+      }
+    };
+    loadDashboards();
+  }, []);
+
   const handleSubmit = useCallback(async (query: string) => {
     setState('loading');
     setError('');
     setResult(null);
+    setManualResult(null);
+    setManualError('');
+    setManualSql('');
+    setLastQuestion(query);
 
     // Scroll to results section smoothly
     setTimeout(() => {
@@ -53,6 +84,7 @@ export default function HomePage() {
       const data = await askQuestion(query);
       if (data.success) {
         setResult(data);
+        setManualSql(data.sql_query);
         setState('success');
       } else {
         setError(data.error || 'An unknown error occurred');
@@ -64,6 +96,111 @@ export default function HomePage() {
       setState('error');
     }
   }, []);
+
+  const handleManualRun = useCallback(async (sql: string) => {
+    if (!sql.trim()) return;
+    setManualRunning(true);
+    setManualError('');
+
+    try {
+      const data = await runManualQuery({
+        sql_query: sql,
+        question: lastQuestion,
+        sql_original: result?.sql_query || null,
+      });
+      if (data.success) {
+        setManualResult({
+          ...data,
+          explanation: data.explanation || result?.explanation || '',
+        });
+      } else {
+        setManualResult(null);
+        setManualError(data.error || 'Manual SQL execution failed');
+      }
+    } catch (err) {
+      setManualResult(null);
+      setManualError(err instanceof Error ? err.message : 'Manual SQL execution failed');
+    } finally {
+      setManualRunning(false);
+    }
+  }, [lastQuestion, result]);
+
+  const refreshWidget = useCallback(async (widget: DashboardWidget) => {
+    setWidgetLoading((prev) => ({ ...prev, [widget.id]: true }));
+    setWidgetError((prev) => ({ ...prev, [widget.id]: '' }));
+    try {
+      const data = await runManualQuery({
+        sql_query: widget.sql_source,
+        question: lastQuestion,
+        sql_original: result?.sql_query || null,
+      });
+      if (data.success) {
+        setWidgetData((prev) => ({ ...prev, [widget.id]: data }));
+      } else {
+        setWidgetError((prev) => ({ ...prev, [widget.id]: data.error || 'Widget refresh failed' }));
+      }
+    } catch (err) {
+      setWidgetError((prev) => ({ ...prev, [widget.id]: err instanceof Error ? err.message : 'Widget refresh failed' }));
+    } finally {
+      setWidgetLoading((prev) => ({ ...prev, [widget.id]: false }));
+    }
+  }, [lastQuestion, result]);
+
+  const handleRefreshAll = useCallback(() => {
+    if (!dashboard) return;
+    dashboard.widgets.forEach((widget) => {
+      refreshWidget(widget);
+    });
+  }, [dashboard, refreshWidget]);
+
+  const handleSaveToDashboard = useCallback(async () => {
+    if (!result) return;
+
+    const sqlSource = manualSql.trim() || result.sql_query;
+    if (!sqlSource) return;
+
+    const widget: DashboardWidget = {
+      id: crypto.randomUUID(),
+      title: lastQuestion || 'Saved Query',
+      sql_source: sqlSource,
+      chart_type: 'auto',
+    };
+
+    setDashboardLoading(true);
+    setDashboardError('');
+
+    try {
+      if (dashboard) {
+        const widgets = [...dashboard.widgets, widget];
+        const updated = await updateDashboard(dashboard.id, { widgets });
+        if (updated.success && updated.dashboard) {
+          setDashboard(updated.dashboard);
+        } else {
+          setDashboardError(updated.error || 'Failed to update dashboard');
+        }
+      } else {
+        const created = await createDashboard({
+          name: 'My Dashboard',
+          owner_id: ownerId,
+          widgets: [widget],
+        });
+        if (created.success && created.dashboard) {
+          setDashboard(created.dashboard);
+        } else {
+          setDashboardError(created.error || 'Failed to create dashboard');
+        }
+      }
+
+      refreshWidget(widget);
+    } catch (err) {
+      setDashboardError(err instanceof Error ? err.message : 'Failed to save dashboard');
+    } finally {
+      setDashboardLoading(false);
+    }
+  }, [dashboard, lastQuestion, manualSql, result, refreshWidget]);
+
+  const activeResult = manualResult || result;
+  const showComparison = Boolean(manualResult && result);
 
   return (
     <main className="hero-section">
@@ -118,8 +255,13 @@ export default function HomePage() {
                 {/* SQL + Explanation side by side */}
                 <div className="two-col">
                   <SqlPreview
-                    sql={result.sql_query}
+                    sql={manualSql || result.sql_query}
                     tables={result.metadata?.selected_tables || []}
+                    editable
+                    isRunning={manualRunning}
+                    error={manualError}
+                    onRun={handleManualRun}
+                    onSqlChange={setManualSql}
                   />
                   <Explanation text={result.explanation} />
                 </div>
@@ -127,20 +269,70 @@ export default function HomePage() {
                 {/* Agent Pipeline */}
                 <AgentPipeline steps={result.metadata?.intermediate_steps || []} />
 
+                <div className="dashboard-actions">
+                  <button
+                    className="dashboard-btn primary"
+                    type="button"
+                    onClick={handleSaveToDashboard}
+                    disabled={dashboardLoading || !result?.sql_query}
+                  >
+                    {dashboardLoading ? 'Saving...' : 'Save to Dashboard'}
+                  </button>
+                </div>
+                {dashboardError && <div className="sql-error">{dashboardError}</div>}
+
                 {/* Data Table */}
-                {result.data && result.data.rows && result.data.rows.length > 0 && (
+                {showComparison && (
+                  <div className="card fade-in-up">
+                    <div className="card-title">Result Comparison</div>
+                    <div className="comparison-grid">
+                      <div>
+                        <div className="comparison-label">AI Result</div>
+                        <div className="comparison-value">
+                          {result?.data?.row_count ?? 0} rows
+                        </div>
+                        <div className="comparison-sub">
+                          {result?.metadata?.duration_ms ?? 0} ms
+                        </div>
+                      </div>
+                      <div>
+                        <div className="comparison-label">Manual Result</div>
+                        <div className="comparison-value">
+                          {manualResult?.data?.row_count ?? 0} rows
+                        </div>
+                        <div className="comparison-sub">
+                          {manualResult?.metadata?.duration_ms ?? 0} ms
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {activeResult?.data && activeResult.data.rows && activeResult.data.rows.length > 0 && (
                   <DataTable
-                    columns={result.data.columns}
-                    rows={result.data.rows}
-                    rowCount={result.data.row_count}
+                    columns={activeResult.data.columns}
+                    rows={activeResult.data.rows}
+                    rowCount={activeResult.data.row_count}
+                    truncated={Boolean(activeResult.metadata?.truncated)}
                   />
                 )}
 
                 {/* Chart */}
-                {result.data && result.data.rows && result.data.rows.length > 0 && (
+                {activeResult?.data && activeResult.data.rows && activeResult.data.rows.length > 0 && (
                   <ChartVisualization
-                    columns={result.data.columns}
-                    rows={result.data.rows}
+                    columns={activeResult.data.columns}
+                    rows={activeResult.data.rows}
+                  />
+                )}
+
+                {dashboard && (
+                  <DashboardPanel
+                    dashboard={dashboard}
+                    widgetData={widgetData}
+                    widgetLoading={widgetLoading}
+                    widgetError={widgetError}
+                    onRefreshWidget={refreshWidget}
+                    onRefreshAll={handleRefreshAll}
                   />
                 )}
               </div>
