@@ -31,7 +31,7 @@ ENV PATH="/opt/venv/bin:$PATH"
 # Install dependencies
 COPY requirements.txt .
 RUN --mount=type=cache,target=/root/.cache/pip \
-    pip install -i https://mirrors.aliyun.com/pypi/simple/ -r requirements.txt
+    pip install -r requirements.txt
 
 
 # ==========================================
