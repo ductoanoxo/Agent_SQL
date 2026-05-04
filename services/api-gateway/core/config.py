@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     SERVICE_HOST: str = "0.0.0.0"
     DEBUG: bool = False
     HISTORY_FILE: str = "query_history.json"
+    KAFKA_BOOTSTRAP_SERVERS: str = "kafka:9092"
 
     @property
     def database_url(self) -> str:
