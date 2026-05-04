@@ -61,5 +61,14 @@
     "explanation": "This query calculates the total revenue generated from orders placed in the current month by summing up the total amounts of those orders.",
     "success": true,
     "row_count": 1
+  },
+  {
+    "id": 8,
+    "timestamp": "2026-05-04T16:05:08.640259+00:00",
+    "question": "li\u1ec7t k\u00ea doanh thu th\u00e1ng 4",
+    "sql_query": "SELECT\n    SUM(o.total_amount) AS total_revenue\nFROM\n    orders o\nINNER JOIN\n    order_items oi ON o.id = oi.order_id\nWHERE\n    o.order_date >= '2023-04-01' AND o.order_date < '2023-05-01';",
+    "explanation": "This query calculates the total revenue generated from orders placed in April 2023 by summing up the total amounts of those orders.",
+    "success": true,
+    "row_count": 1
   }
 ]
