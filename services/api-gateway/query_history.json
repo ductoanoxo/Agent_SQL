@@ -70,5 +70,59 @@
     "explanation": "This query calculates the total revenue generated from orders placed in April 2023 by summing up the total amounts of those orders.",
     "success": true,
     "row_count": 1
+  },
+  {
+    "id": 9,
+    "timestamp": "2026-05-04T17:17:38.977520+00:00",
+    "question": "Cho t\u00f4i doanh thu th\u00e1ng 5",
+    "sql_query": "SELECT SUM(o.total_amount) AS total_revenue\nFROM orders o\nINNER JOIN order_items oi ON o.id = oi.order_id\nWHERE o.order_date >= '2023-05-01' AND o.order_date < '2023-06-01';",
+    "explanation": "This query calculates the total revenue generated from orders placed in May 2023 by summing up the total amounts of those orders.",
+    "success": true,
+    "row_count": 1
+  },
+  {
+    "id": 10,
+    "timestamp": "2026-05-04T17:23:02.822634+00:00",
+    "question": "cho t\u00f4i code python",
+    "sql_query": "",
+    "explanation": "",
+    "success": false,
+    "row_count": 0
+  },
+  {
+    "id": 11,
+    "timestamp": "2026-05-04T17:23:19.116056+00:00",
+    "question": "cho t\u00f4i code sql",
+    "sql_query": "SELECT * FROM users LIMIT 100;",
+    "explanation": "This query retrieves the first 100 records from the users table, showing all the information about each user.",
+    "success": true,
+    "row_count": 15
+  },
+  {
+    "id": 12,
+    "timestamp": "2026-05-04T17:24:56.456573+00:00",
+    "question": "th\u00eam data cho t\u00f4i",
+    "sql_query": "",
+    "explanation": "",
+    "success": false,
+    "row_count": 0
+  },
+  {
+    "id": 13,
+    "timestamp": "2026-05-04T17:29:37.034103+00:00",
+    "question": "cho t\u00f4i  t\u00ean c\u00e1c ng\u01b0\u1eddi dung",
+    "sql_query": "SELECT name\nFROM users;",
+    "explanation": "This query retrieves the names of all users from the users table.",
+    "success": true,
+    "row_count": 15
+  },
+  {
+    "id": 14,
+    "timestamp": "2026-05-04T17:54:36.537608+00:00",
+    "question": "cho t\u00f4i code sql",
+    "sql_query": "SELECT * FROM users LIMIT 100;",
+    "explanation": "This query retrieves the first 100 records from the users table, showing all the information about each user.",
+    "success": true,
+    "row_count": 15
   }
 ]
