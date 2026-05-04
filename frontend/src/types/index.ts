@@ -18,6 +18,10 @@ export interface AskResponse {
     selected_tables?: string[];
     intermediate_steps?: AgentStep[];
     timestamp?: string;
+    duration_ms?: number;
+    truncated?: boolean;
+    source?: 'ai' | 'manual';
+    sql_original?: string | null;
   };
   error?: string | null;
 }
@@ -33,3 +37,22 @@ export interface HistoryEntry {
 }
 
 export type ChartType = 'line' | 'bar';
+
+export interface DashboardWidget {
+  id: string;
+  title: string;
+  sql_source: string;
+  chart_type?: ChartType | 'auto' | null;
+  fields?: Record<string, unknown> | null;
+  filters?: Record<string, unknown> | null;
+}
+
+export interface Dashboard {
+  id: string;
+  name: string;
+  owner_id: string;
+  description?: string | null;
+  widgets: DashboardWidget[];
+  created_at?: string | null;
+  updated_at?: string | null;
+}

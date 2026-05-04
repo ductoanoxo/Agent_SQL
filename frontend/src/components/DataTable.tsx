@@ -6,9 +6,10 @@ interface DataTableProps {
   columns: string[];
   rows: Record<string, unknown>[];
   rowCount: number;
+  truncated?: boolean;
 }
 
-export default function DataTable({ columns, rows, rowCount }: DataTableProps) {
+export default function DataTable({ columns, rows, rowCount, truncated = false }: DataTableProps) {
   if (!columns.length || !rows.length) return null;
 
   const displayRows = rows.slice(0, 100);
@@ -45,7 +46,7 @@ export default function DataTable({ columns, rows, rowCount }: DataTableProps) {
         </table>
       </div>
       <div className="table-footer">
-        Showing {displayRows.length} of {rowCount} rows
+        Showing {displayRows.length} of {rowCount} rows{truncated ? ' (limited)' : ''}
       </div>
     </div>
   );

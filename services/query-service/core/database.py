@@ -39,10 +39,17 @@ class DatabaseManager:
         Returns:
             dict with 'columns' and 'rows' keys.
         """
+        max_rows = self._settings.QUERY_MAX_ROWS
+        timeout_ms = self._settings.QUERY_TIMEOUT_MS
+
         with self.get_connection() as conn:
             with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                cur.execute("SET LOCAL statement_timeout = %s", (timeout_ms,))
                 cur.execute(sql)
-                rows = cur.fetchall()
+                rows = cur.fetchmany(max_rows + 1)
+                truncated = len(rows) > max_rows
+                if truncated:
+                    rows = rows[:max_rows]
                 columns = [desc[0] for desc in cur.description] if cur.description else []
 
                 # Convert rows to list of dicts (JSON-serializable)
@@ -63,6 +70,7 @@ class DatabaseManager:
                     "columns": columns,
                     "rows": serialized_rows,
                     "row_count": len(serialized_rows),
+                    "truncated": truncated,
                 }
 
     def test_connection(self) -> bool:

@@ -16,6 +16,8 @@ async def execute_query(request: QueryExecuteRequest):
         columns=result.columns,
         rows=result.rows,
         row_count=result.row_count,
+        duration_ms=result.duration_ms,
+        truncated=result.truncated,
         error=result.error,
     )
 

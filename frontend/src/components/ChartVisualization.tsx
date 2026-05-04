@@ -18,6 +18,9 @@ import { ChartType } from '@/types';
 interface ChartVisualizationProps {
   columns: string[];
   rows: Record<string, unknown>[];
+  compact?: boolean;
+  defaultType?: ChartType;
+  title?: string;
 }
 
 const CHART_COLORS = ['#6c63ff', '#a855f7', '#ec4899', '#f59e0b', '#22c55e', '#06b6d4', '#8b5cf6'];
@@ -84,9 +87,19 @@ const CustomTooltip = ({ active, payload, label }: { active?: boolean; payload?:
   );
 };
 
-export default function ChartVisualization({ columns, rows }: ChartVisualizationProps) {
+export default function ChartVisualization({
+  columns,
+  rows,
+  compact = false,
+  defaultType,
+  title = 'Visualization',
+}: ChartVisualizationProps) {
   const autoType = useMemo(() => detectChartType(columns), [columns]);
-  const [chartType, setChartType] = useState<ChartType>(autoType);
+  const [chartType, setChartType] = useState<ChartType>(defaultType || autoType);
+
+  React.useEffect(() => {
+    setChartType(defaultType || autoType);
+  }, [defaultType, autoType]);
 
   const axisInfo = useMemo(() => getAxisColumns(columns, rows), [columns, rows]);
 
@@ -103,15 +116,8 @@ export default function ChartVisualization({ columns, rows }: ChartVisualization
     return point;
   });
 
-  return (
-    <div className="card fade-in-up stagger-5">
-      <div className="card-title">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-          <path d="M18 20V10M12 20V4M6 20v-6" />
-        </svg>
-        Visualization
-      </div>
-
+  const chartContent = (
+    <>
       <div className="chart-toggles">
         <button
           className={`chart-toggle-btn ${chartType === 'line' ? 'active' : ''}`}
@@ -191,6 +197,22 @@ export default function ChartVisualization({ columns, rows }: ChartVisualization
           )}
         </ResponsiveContainer>
       </div>
+    </>
+  );
+
+  if (compact) {
+    return <div className="chart-compact">{chartContent}</div>;
+  }
+
+  return (
+    <div className="card fade-in-up stagger-5">
+      <div className="card-title">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M18 20V10M12 20V4M6 20v-6" />
+        </svg>
+        {title}
+      </div>
+      {chartContent}
     </div>
   );
 }
