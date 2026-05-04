@@ -3,6 +3,7 @@
 import logging
 import uuid
 from datetime import datetime, timezone
+import httpx
 from core.config import get_settings
 from core.history import history_manager
 from core.kafka_producer import request
