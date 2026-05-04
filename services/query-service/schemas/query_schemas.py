@@ -12,6 +12,8 @@ class QueryExecuteResponse(BaseModel):
     columns: list[str] = Field(default_factory=list)
     rows: list[dict] = Field(default_factory=list)
     row_count: int = 0
+    duration_ms: int = 0
+    truncated: bool = False
     error: str | None = None
 
 

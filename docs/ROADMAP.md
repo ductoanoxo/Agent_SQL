@@ -14,6 +14,27 @@ Nâng cấp hệ thống Agent SQL từ một công cụ chuyển đổi ngôn n
     2. Người dùng sửa SQL -> Hệ thống Validate (SELECT-only) -> Thực thi.
     3. Lưu lịch sử cả bản gốc (AI) và bản chỉnh sửa (Manual).
 *   **Yêu cầu:** Vẫn áp dụng nghiêm ngặt các quy tắc bảo mật (Timeout, Row Limit) cho SQL thủ công.
+*   **Phạm vi triển khai (ưu tiên P1):**
+    1. Editor có highlight, format SQL cơ bản, copy SQL.
+    2. Chạy lại SQL thủ công, hiển thị lỗi rõ ràng nhưng không lộ thông tin nhạy cảm.
+    3. So sánh nhanh kết quả (row count, thời gian chạy, khác biệt hàng/cột nếu có).
+*   **Backend đề xuất:**
+    1. API Gateway: thêm endpoint `POST /query/manual` nhận SQL đã chỉnh sửa.
+    2. Query Service: tái sử dụng `validate_sql`, chặn multi-statement, chỉ SELECT/CTE.
+    3. Lưu lịch sử: lưu `sql_original`, `sql_manual`, `source=ai|manual`, `duration_ms`, `row_count`.
+*   **Frontend đề xuất:**
+    1. SQL editor component có cảnh báo read-only DB.
+    2. Nút Chạy lại và So sánh kết quả.
+    3. Hiển thị giới hạn áp dụng (Timeout, Row Limit).
+*   **Tiêu chí hoàn thành (DoD):**
+    1. SQL thủ công bị chặn nếu không phải SELECT/CTE.
+    2. Thực thi trong giới hạn thời gian và số dòng.
+    3. Lưu lịch sử cả SQL gốc và SQL chỉnh sửa.
+    4. UI hiển thị lỗi thân thiện, không lộ stack trace.
+*   **Kiểm thử:**
+    1. Unit tests cho validate_sql với các case injection, multi-statement.
+    2. Integration tests cho endpoint manual query.
+    3. UI test cho editor, chạy lại, và so sánh kết quả.
 
 ### 2.2) Dashboard & Widget Tương tác
 *   **Mô tả:** Lưu các truy vấn phổ biến thành các biểu đồ (Charts) trên Dashboard cá nhân.
@@ -21,6 +42,26 @@ Nâng cấp hệ thống Agent SQL từ một công cụ chuyển đổi ngôn n
     1. Kéo thả widget, thay đổi kiểu biểu đồ (Bar, Line, Pie).
     2. Bộ lọc (Filter) động: Lọc theo thời gian, vùng miền mà không cần viết lại SQL.
     3. Làm mới dữ liệu (Refresh) định kỳ hoặc thủ công.
+*   **Phạm vi triển khai (ưu tiên P2):**
+    1. Dashboard cơ bản với bảng và 1-2 loại biểu đồ.
+    2. Lưu cấu hình widget (chart type, mapping trục, format số).
+    3. Refresh thủ công trước, sau đó mới đến refresh định kỳ.
+*   **Backend đề xuất:**
+    1. API lưu dashboard: `POST /dashboard`, `GET /dashboard/{id}`, `PUT /dashboard/{id}`.
+    2. Lưu cấu hình widget: `widgets[]` gồm `sql_source`, `chart_type`, `fields`, `filters`.
+    3. Cache kết quả theo `dashboard_id` hoặc `query_fingerprint`.
+*   **Frontend đề xuất:**
+    1. Trang Dashboard dạng grid, kéo thả widget.
+    2. Widget editor để chọn trường dữ liệu và kiểu biểu đồ.
+    3. Nút Làm mới và trạng thái tải dữ liệu cho từng widget.
+*   **Tiêu chí hoàn thành (DoD):**
+    1. Lưu và mở lại dashboard không mất cấu hình.
+    2. Widget có thể làm mới dữ liệu theo SQL gốc.
+    3. Người dùng thao tác lọc/sắp xếp cơ bản mà không cần viết SQL.
+*   **Kiểm thử:**
+    1. Integration tests cho lưu/mở dashboard.
+    2. UI tests cho kéo thả, đổi chart, refresh.
+    3. Kiểm thử tải nhẹ với 5-10 widget/dashboard.
 
 ---
 

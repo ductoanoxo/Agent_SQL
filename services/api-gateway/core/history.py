@@ -16,16 +16,29 @@ class HistoryManager:
         self._settings = get_settings()
         self._file = self._settings.HISTORY_FILE
 
-    def log_query(self, question: str, sql: str, explanation: str, success: bool, row_count: int = 0):
+    def log_query(
+        self,
+        question: str,
+        sql: str,
+        explanation: str,
+        success: bool,
+        row_count: int = 0,
+        source: str = "ai",
+        sql_original: str | None = None,
+        duration_ms: int = 0,
+    ):
         history = self._load()
         entry = {
             "id": len(history) + 1,
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "question": question,
             "sql_query": sql,
+            "sql_original": sql_original,
             "explanation": explanation,
             "success": success,
             "row_count": row_count,
+            "duration_ms": duration_ms,
+            "source": source,
         }
         history.append(entry)
         self._save(history)
