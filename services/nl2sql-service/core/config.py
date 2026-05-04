@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     SERVICE_PORT: int = 8002
     SERVICE_HOST: str = "0.0.0.0"
     DEBUG: bool = False
+    KAFKA_BOOTSTRAP_SERVERS: str = "kafka:9092"
 
     class Config:
         env_file = ".env"

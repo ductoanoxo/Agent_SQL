@@ -1,88 +1,29 @@
 [
   {
     "id": 1,
-    "timestamp": "2026-05-03T17:11:29.822013+00:00",
-    "question": "hello youtube",
-    "sql_query": "",
-    "explanation": "",
-    "success": false,
-    "row_count": 0
+    "timestamp": "2026-05-04T19:20:09.591152+00:00",
+    "question": "show me all tables",
+    "sql_query": "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public';",
+    "explanation": "This query retrieves the names of all tables in the public schema of the database, allowing the user to see what tables are available.",
+    "success": true,
+    "row_count": 4
   },
   {
     "id": 2,
-    "timestamp": "2026-05-03T17:14:55.433503+00:00",
-    "question": "doanh thu th\u00e1ng n\u00e0y",
-    "sql_query": "",
-    "explanation": "",
-    "success": false,
-    "row_count": 0
+    "timestamp": "2026-05-04T19:20:21.580812+00:00",
+    "question": "how many customers are there",
+    "sql_query": "SELECT COUNT(*) AS total_customers\nFROM users;",
+    "explanation": "This query counts the total number of customers in the users table and returns that count as 'total_customers'.",
+    "success": true,
+    "row_count": 1
   },
   {
     "id": 3,
-    "timestamp": "2026-05-03T17:15:41.728015+00:00",
-    "question": "doanh thu th\u00e1ng n\u00e0y",
-    "sql_query": "",
-    "explanation": "",
-    "success": false,
-    "row_count": 0
-  },
-  {
-    "id": 4,
-    "timestamp": "2026-05-03T17:17:21.011378+00:00",
-    "question": "doanh thu th\u00e1ng n\u00e0y",
-    "sql_query": "",
-    "explanation": "",
-    "success": false,
-    "row_count": 0
-  },
-  {
-    "id": 5,
-    "timestamp": "2026-05-03T17:21:33.521170+00:00",
-    "question": "doanh thu th\u00e1ng n\u00e0y",
-    "sql_query": "SELECT\n    SUM(oi.unit_price * oi.quantity) AS total_revenue\nFROM\n    orders o\nINNER JOIN\n    order_items oi ON o.id = oi.order_id\nWHERE\n    o.order_date >= date_trunc('month', current_date)\n    AND o.order_date < date_trunc('month', current_date) + interval '1 month';",
-    "explanation": "This query calculates the total revenue generated from orders in the current month by multiplying the price of each product by the quantity sold and summing it all up.",
-    "success": false,
-    "row_count": 0
-  },
-  {
-    "id": 6,
-    "timestamp": "2026-05-03T17:25:36.197916+00:00",
-    "question": "doanh thu thang nay",
-    "sql_query": "SELECT SUM(o.total_amount) AS total_revenue\nFROM orders o\nINNER JOIN order_items oi ON oi.order_id = o.id\nWHERE o.order_date >= date_trunc('month', CURRENT_DATE) \n  AND o.order_date < date_trunc('month', CURRENT_DATE) + interval '1 month';",
-    "explanation": "This query calculates the total revenue generated from orders placed in the current month by summing up the total amounts of those orders.",
-    "success": false,
-    "row_count": 0
-  },
-  {
-    "id": 7,
-    "timestamp": "2026-05-03T17:33:50.831172+00:00",
-    "question": "doanh thu th\u00e1ng n\u00e0y",
-    "sql_query": "SELECT\n    SUM(o.total_amount) AS total_revenue\nFROM\n    orders o\nINNER JOIN\n    order_items oi ON oi.order_id = o.id\nWHERE\n    o.order_date >= date_trunc('month', current_date)\n    AND o.order_date < date_trunc('month', current_date) + interval '1 month';",
-    "explanation": "This query calculates the total revenue generated from orders placed in the current month by summing up the total amounts of those orders.",
+    "timestamp": "2026-05-04T19:22:18.989491+00:00",
+    "question": "Cho t\u00f4i code sql",
+    "sql_query": "SELECT * FROM users LIMIT 100;",
+    "explanation": "This query retrieves the first 100 records from the users table, showing all the information about each user.",
     "success": true,
-    "row_count": 1
-  },
-  {
-    "id": 8,
-    "timestamp": "2026-05-04T16:05:08.640259+00:00",
-    "question": "li\u1ec7t k\u00ea doanh thu th\u00e1ng 4",
-    "sql_query": "SELECT\n    SUM(o.total_amount) AS total_revenue\nFROM\n    orders o\nINNER JOIN\n    order_items oi ON o.id = oi.order_id\nWHERE\n    o.order_date >= '2023-04-01' AND o.order_date < '2023-05-01';",
-    "explanation": "This query calculates the total revenue generated from orders placed in April 2023 by summing up the total amounts of those orders.",
-    "success": true,
-    "row_count": 1
-  },
-  {
-    "id": 9,
-<<<<<<< HEAD
-    "timestamp": "2026-05-04T17:17:38.977520+00:00",
-    "question": "Cho t\u00f4i doanh thu th\u00e1ng 5",
-=======
-    "timestamp": "2026-05-04T17:07:33.866457+00:00",
-    "question": "doanh thu th\u00e1ng 5",
->>>>>>> 5dc26f9ecd132d0b3b8629ba08264e091a44c6a0
-    "sql_query": "SELECT SUM(o.total_amount) AS total_revenue\nFROM orders o\nINNER JOIN order_items oi ON o.id = oi.order_id\nWHERE o.order_date >= '2023-05-01' AND o.order_date < '2023-06-01';",
-    "explanation": "This query calculates the total revenue generated from orders placed in May 2023 by summing up the total amounts of those orders.",
-    "success": true,
-    "row_count": 1
+    "row_count": 15
   }
 ]
