@@ -26,14 +26,23 @@ class ExplainResponse(BaseModel):
     error: str | None = None
 
 
+class ManualQueryRequest(BaseModel):
+    sql_query: str = Field(..., description="SQL query edited by the user")
+    question: str | None = Field(default=None, description="Original natural language question")
+    sql_original: str | None = Field(default=None, description="Original AI-generated SQL")
+
+
 class HistoryEntry(BaseModel):
     id: int
     timestamp: str
     question: str
     sql_query: str
+    sql_original: str | None = None
     explanation: str
     success: bool
     row_count: int = 0
+    duration_ms: int = 0
+    source: str = "ai"
 
 
 class HistoryResponse(BaseModel):

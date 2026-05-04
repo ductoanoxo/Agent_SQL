@@ -1,6 +1,7 @@
 """Query execution service."""
 
 import logging
+import time
 from core.database import db_manager
 from core.security import validate_sql
 from domain.models import QueryResult
@@ -26,12 +27,16 @@ class QueryService:
 
         # Step 2: Execute the query
         try:
+            start_time = time.perf_counter()
             result = db_manager.execute_query(safe_sql)
+            duration_ms = int((time.perf_counter() - start_time) * 1000)
             logger.info(f"Query executed successfully: {result['row_count']} rows returned")
             return QueryResult(
                 columns=result["columns"],
                 rows=result["rows"],
                 row_count=result["row_count"],
+                duration_ms=duration_ms,
+                truncated=result.get("truncated", False),
                 success=True,
             )
         except Exception as e:

@@ -1,10 +1,15 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 interface SqlPreviewProps {
   sql: string;
   tables: string[];
+  editable?: boolean;
+  isRunning?: boolean;
+  error?: string;
+  onRun?: (sql: string) => void;
+  onSqlChange?: (sql: string) => void;
 }
 
 const SQL_KEYWORDS = [
@@ -68,14 +73,43 @@ function highlightSQL(sql: string): React.ReactNode[] {
   return parts;
 }
 
-export default function SqlPreview({ sql, tables }: SqlPreviewProps) {
+export default function SqlPreview({
+  sql,
+  tables,
+  editable,
+  isRunning,
+  error,
+  onRun,
+  onSqlChange,
+}: SqlPreviewProps) {
   const [copied, setCopied] = useState(false);
+  const [mode, setMode] = useState<'preview' | 'edit'>('preview');
+  const [draft, setDraft] = useState(sql);
+
+  useEffect(() => {
+    setDraft(sql);
+  }, [sql]);
 
   const handleCopy = async () => {
-    await navigator.clipboard.writeText(sql);
+    await navigator.clipboard.writeText(draft);
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   };
+
+  const handleRun = () => {
+    if (onRun) {
+      onRun(draft.trim());
+    }
+  };
+
+  const handleChange = (value: string) => {
+    setDraft(value);
+    if (onSqlChange) {
+      onSqlChange(value);
+    }
+  };
+
+  const isEditable = Boolean(editable && onRun);
 
   return (
     <div className="card fade-in-up stagger-1">
@@ -86,12 +120,47 @@ export default function SqlPreview({ sql, tables }: SqlPreviewProps) {
         </svg>
         SQL Query
       </div>
-      <div className="sql-code">
+      <div className="sql-actions">
         <button className="copy-btn" onClick={handleCopy} type="button">
           {copied ? '✓ Copied' : '📋 Copy'}
         </button>
-        {highlightSQL(sql)}
+        {isEditable && (
+          <>
+            <button
+              className="sql-toggle-btn"
+              onClick={() => setMode(mode === 'preview' ? 'edit' : 'preview')}
+              type="button"
+            >
+              {mode === 'preview' ? 'Edit' : 'Preview'}
+            </button>
+            <button
+              className="sql-run-btn"
+              onClick={handleRun}
+              type="button"
+              disabled={isRunning || !draft.trim()}
+            >
+              {isRunning ? 'Running...' : 'Run SQL'}
+            </button>
+          </>
+        )}
       </div>
+      {mode === 'edit' && isEditable ? (
+        <textarea
+          className="sql-editor"
+          value={draft}
+          onChange={(e) => handleChange(e.target.value)}
+          spellCheck={false}
+          rows={8}
+        />
+      ) : (
+        <div className="sql-code">
+          {highlightSQL(draft)}
+        </div>
+      )}
+      {isEditable && (
+        <div className="sql-note">Read-only: SELECT/CTE only</div>
+      )}
+      {error && <div className="sql-error">{error}</div>}
       {tables.length > 0 && (
         <div className="table-tags">
           {tables.map((t) => (
