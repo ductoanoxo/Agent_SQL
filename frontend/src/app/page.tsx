@@ -45,6 +45,7 @@ export default function HomePage() {
   const [error, setError] = useState<string>('');
   const [apiOnline, setApiOnline] = useState<boolean | null>(null);
   const [lastQuestion, setLastQuestion] = useState<string>('');
+  const [showImport, setShowImport] = useState<boolean>(false);
   const resultsRef = useRef<HTMLDivElement>(null);
 
   // Check API health on mount
@@ -241,10 +242,12 @@ export default function HomePage() {
       return acc;
     }, {} as Record<string, boolean>);
     setWidgetLoading((prev) => ({ ...prev, ...nextLoading }));
-    setWidgetError((prev) => ({ ...prev, ...Object.keys(nextLoading).reduce((acc, key) => {
-      acc[key] = '';
-      return acc;
-    }, {} as Record<string, string>) }));
+    setWidgetError((prev) => ({
+      ...prev, ...Object.keys(nextLoading).reduce((acc, key) => {
+        acc[key] = '';
+        return acc;
+      }, {} as Record<string, string>)
+    }));
 
     try {
       const response = await refreshDashboard(dashboard.id);
@@ -371,10 +374,11 @@ export default function HomePage() {
   return (
     <main className="hero-section">
       <VideoBackground />
-      
+
       <div className="hero-content-wrapper">
         <NavBar />
-        
+
+        {showImport && <DataImport onClose={() => setShowImport(false)} />}
         <div className="hero-main-content">
           <div className="hero-badge">
             <span className="hero-badge-dark">
@@ -387,12 +391,16 @@ export default function HomePage() {
           </div>
 
           <h1 className="hero-headline">Transform Data Quickly</h1>
-          
+
           <p className="hero-subtitle">
             Upload your information and get powerful insights right away. Work smarter and achieve goals effortlessly.
           </p>
 
-          <HeroSearchInput onSubmit={handleSubmit} isLoading={state === 'loading'} />
+          <HeroSearchInput
+            onSubmit={handleSubmit}
+            isLoading={state === 'loading'}
+            onConnectClick={() => setShowImport(true)}
+          />
         </div>
 
         {/* Results Container below Hero */}

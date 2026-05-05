@@ -1,6 +1,10 @@
 import React from 'react';
 
-export default function NavBar() {
+interface NavBarProps {
+  onConnectClick?: () => void;
+}
+
+export default function NavBar({ onConnectClick }: NavBarProps) {
   return (
     <nav className="hero-nav">
       <div className="hero-nav-container">
