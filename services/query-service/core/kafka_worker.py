@@ -38,22 +38,37 @@ async def _process(msg_value: dict, producer: AIOKafkaProducer) -> None:
 
 
 async def _worker_loop(bootstrap_servers: str) -> None:
-    consumer = AIOKafkaConsumer(
-        "query.requests",
-        bootstrap_servers=bootstrap_servers,
-        group_id="query-workers",
-        auto_offset_reset="latest",
-    )
-    producer = AIOKafkaProducer(bootstrap_servers=bootstrap_servers)
-
-    try:
-        await consumer.start()
-        await producer.start()
-    except Exception as e:
-        logger.error(f"[Kafka Worker] Failed to connect to Kafka: {e}")
-        return
-
-    logger.info("[Kafka Worker] Query worker started — listening on query.requests")
+    max_retries = 10
+    retry_interval = 5
+    
+    consumer = None
+    producer = None
+    
+    for i in range(max_retries):
+        try:
+            consumer = AIOKafkaConsumer(
+                "query.requests",
+                bootstrap_servers=bootstrap_servers,
+                group_id="query-workers",
+                auto_offset_reset="latest",
+            )
+            producer = AIOKafkaProducer(bootstrap_servers=bootstrap_servers)
+            
+            await consumer.start()
+            await producer.start()
+            logger.info("[Kafka Worker] Query worker started — listening on query.requests")
+            break
+        except Exception as e:
+            logger.warning(f"[Kafka Worker] Connection attempt {i+1}/{max_retries} failed: {e}")
+            if consumer:
+                await consumer.stop()
+            if producer:
+                await producer.stop()
+            if i < max_retries - 1:
+                await asyncio.sleep(retry_interval)
+            else:
+                logger.error(f"[Kafka Worker] Failed to connect after {max_retries} attempts.")
+                return
     try:
         async for msg in consumer:
             value = json.loads(msg.value.decode("utf-8"))
