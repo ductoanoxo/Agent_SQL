@@ -20,6 +20,45 @@ const SQL_KEYWORDS = [
   'UNION', 'WITH', 'DESC', 'ASC', 'OFFSET', 'COALESCE', 'CAST',
 ];
 
+const FORMAT_KEYWORDS = [
+  'UNION ALL', 'FULL JOIN', 'CROSS JOIN', 'INNER JOIN', 'LEFT JOIN', 'RIGHT JOIN',
+  'GROUP BY', 'ORDER BY', 'SELECT', 'FROM', 'WHERE', 'HAVING', 'LIMIT', 'OFFSET',
+  'JOIN', 'ON', 'AND', 'OR', 'UNION', 'WITH', 'DESC', 'ASC', 'DISTINCT',
+  'CASE', 'WHEN', 'THEN', 'ELSE', 'END', 'IN', 'NOT', 'NULL', 'IS', 'LIKE',
+  'BETWEEN', 'EXISTS', 'COUNT', 'SUM', 'AVG', 'MAX', 'MIN', 'COALESCE', 'CAST',
+].sort((a, b) => b.length - a.length);
+
+const BREAK_KEYWORDS = [
+  'WITH', 'SELECT', 'FROM', 'WHERE', 'GROUP BY', 'ORDER BY', 'HAVING',
+  'LIMIT', 'OFFSET', 'UNION ALL', 'UNION', 'INTERSECT', 'EXCEPT',
+  'INNER JOIN', 'LEFT JOIN', 'RIGHT JOIN', 'FULL JOIN', 'CROSS JOIN', 'JOIN',
+].sort((a, b) => b.length - a.length);
+
+function formatSqlBasic(sql: string): string {
+  if (!sql.trim()) return sql;
+
+  const parts = sql.trim().split(/('(?:''|[^'])*')/);
+  const formatted = parts.map((part, index) => {
+    if (index % 2 === 1) return part;
+
+    let segment = part.replace(/\s+/g, ' ');
+
+    for (const keyword of FORMAT_KEYWORDS) {
+      const pattern = keyword.replace(/\s+/g, '\\s+');
+      segment = segment.replace(new RegExp(`\\b${pattern}\\b`, 'gi'), keyword);
+    }
+
+    for (const keyword of BREAK_KEYWORDS) {
+      const pattern = keyword.replace(/\s+/g, '\\s+');
+      segment = segment.replace(new RegExp(`\\s+(${pattern})\\b`, 'gi'), '\n$1');
+    }
+
+    return segment;
+  }).join('');
+
+  return formatted.replace(/\n{2,}/g, '\n').trim();
+}
+
 function highlightSQL(sql: string): React.ReactNode[] {
   const parts: React.ReactNode[] = [];
   let remaining = sql;
@@ -102,6 +141,17 @@ export default function SqlPreview({
     }
   };
 
+  const handleFormat = () => {
+    const formatted = formatSqlBasic(draft);
+    setDraft(formatted);
+    if (onSqlChange) {
+      onSqlChange(formatted);
+    }
+    if (mode !== 'edit') {
+      setMode('edit');
+    }
+  };
+
   const handleChange = (value: string) => {
     setDraft(value);
     if (onSqlChange) {
@@ -132,6 +182,14 @@ export default function SqlPreview({
               type="button"
             >
               {mode === 'preview' ? 'Edit' : 'Preview'}
+            </button>
+            <button
+              className="sql-toggle-btn"
+              onClick={handleFormat}
+              type="button"
+              disabled={!draft.trim()}
+            >
+              Format
             </button>
             <button
               className="sql-run-btn"

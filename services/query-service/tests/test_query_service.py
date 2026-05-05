@@ -1,10 +1,13 @@
 """Tests for Query Service."""
 
-import sys
 import os
+import sys
+import psycopg2
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from fastapi.testclient import TestClient
+from core.errors import map_query_error
 from core.security import validate_sql
 
 
@@ -81,3 +84,24 @@ def test_api_health():
     assert response.status_code == 200
     data = response.json()
     assert data["service"] == "query-service"
+
+
+class FakePsycopgError(psycopg2.Error):
+    def __init__(self, pgcode: str | None):
+        super().__init__("database error")
+        self.pgcode = pgcode
+
+
+def test_map_query_error_default_message():
+    message = map_query_error(RuntimeError("boom"))
+    assert "Query execution failed" in message
+
+
+def test_map_query_error_sqlstate_message():
+    message = map_query_error(FakePsycopgError("42601"))
+    assert "syntax" in message.lower()
+
+
+def test_map_query_error_unknown_sqlstate():
+    message = map_query_error(FakePsycopgError("99999"))
+    assert "verify your sql" in message.lower()

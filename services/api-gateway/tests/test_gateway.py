@@ -42,3 +42,21 @@ def test_ask_validation():
     """Test request validation."""
     response = client.post("/ask", json={})
     assert response.status_code == 422
+
+
+def test_dashboards_list_endpoint_exists():
+    response = client.get("/dashboards")
+    assert response.status_code != 404
+
+
+def test_dashboards_create_endpoint_exists():
+    response = client.post("/dashboards", json={"name": "Test Dashboard", "widgets": []})
+    assert response.status_code != 404
+
+
+def test_dashboards_refresh_endpoint_exists():
+    response = client.post(
+        "/dashboards/00000000-0000-0000-0000-000000000000/refresh",
+        json={"widget_ids": []},
+    )
+    assert response.status_code != 404

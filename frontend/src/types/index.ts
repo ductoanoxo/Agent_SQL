@@ -56,3 +56,25 @@ export interface Dashboard {
   created_at?: string | null;
   updated_at?: string | null;
 }
+
+export interface WidgetRefreshResult {
+  widget_id: string;
+  success: boolean;
+  data: {
+    columns: string[];
+    rows: Record<string, unknown>[];
+    row_count: number;
+  };
+  metadata: {
+    duration_ms?: number;
+    truncated?: boolean;
+    timestamp?: string;
+  };
+  error?: string | null;
+}
+
+export interface DashboardRefreshResponse {
+  success: boolean;
+  results: WidgetRefreshResult[];
+  error?: string | null;
+}
