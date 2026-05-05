@@ -5,9 +5,10 @@ import React, { useState, FormEvent } from 'react';
 interface HeroSearchInputProps {
   onSubmit: (query: string) => void;
   isLoading?: boolean;
+  onConnectClick?: () => void;
 }
 
-export default function HeroSearchInput({ onSubmit, isLoading = false }: HeroSearchInputProps) {
+export default function HeroSearchInput({ onSubmit, isLoading = false, onConnectClick }: HeroSearchInputProps) {
   const [query, setQuery] = useState('');
 
   const handleSubmit = (e: FormEvent) => {
@@ -59,6 +60,15 @@ export default function HeroSearchInput({ onSubmit, isLoading = false }: HeroSea
       {/* Bottom row: actions & counter */}
       <div className="hero-search-bottom">
         <div className="hero-search-actions">
+          <button type="button" className="hero-action-btn" onClick={onConnectClick}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect>
+              <rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect>
+              <line x1="6" y1="6" x2="6.01" y2="6"></line>
+              <line x1="6" y1="18" x2="6.01" y2="18"></line>
+            </svg>
+            Connect Data
+          </button>
           <button type="button" className="hero-action-btn">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path>
