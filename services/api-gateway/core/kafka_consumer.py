@@ -22,21 +22,32 @@ def _resolve(correlation_id: str, data: dict) -> None:
 
 
 async def _consume_loop(bootstrap_servers: str) -> None:
-    consumer = AIOKafkaConsumer(
-        "nl2sql.responses",
-        "query.responses",
-        bootstrap_servers=bootstrap_servers,
-        group_id="api-gateway-responses",
-        value_deserializer=lambda v: json.loads(v.decode("utf-8")),
-        auto_offset_reset="latest",
-    )
-    try:
-        await consumer.start()
-    except Exception as e:
-        logger.error(f"[Kafka] Consumer failed to connect: {e}")
-        return
-
-    logger.info("[Kafka] Response consumer started — listening on nl2sql.responses, query.responses")
+    max_retries = 10
+    retry_interval = 5
+    
+    consumer = None
+    for i in range(max_retries):
+        try:
+            consumer = AIOKafkaConsumer(
+                "nl2sql.responses",
+                "query.responses",
+                bootstrap_servers=bootstrap_servers,
+                group_id="api-gateway-responses",
+                value_deserializer=lambda v: json.loads(v.decode("utf-8")),
+                auto_offset_reset="latest",
+            )
+            await consumer.start()
+            logger.info("[Kafka] Response consumer started — listening on nl2sql.responses, query.responses")
+            break
+        except Exception as e:
+            logger.warning(f"[Kafka] Consumer connection attempt {i+1}/{max_retries} failed: {e}")
+            if consumer:
+                await consumer.stop()
+            if i < max_retries - 1:
+                await asyncio.sleep(retry_interval)
+            else:
+                logger.error(f"[Kafka] Consumer failed to connect after {max_retries} attempts.")
+                return
     try:
         async for msg in consumer:
             data = msg.value
