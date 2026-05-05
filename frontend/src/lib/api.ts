@@ -1,4 +1,4 @@
-import { AskResponse, Dashboard } from '@/types';
+import { AskResponse, Dashboard, DashboardRefreshResponse } from '@/types';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
@@ -58,7 +58,6 @@ export async function getHistory(limit: number = 20) {
 
 export async function createDashboard(payload: {
   name: string;
-  owner_id?: string;
   description?: string | null;
   widgets?: Dashboard['widgets'];
 }): Promise<{ success: boolean; dashboard?: Dashboard; error?: string }> {
@@ -75,11 +74,25 @@ export async function createDashboard(payload: {
   return res.json();
 }
 
-export async function listDashboards(ownerId: string = 'public', limit: number = 20): Promise<{ success: boolean; dashboards?: Dashboard[]; error?: string }> {
-  const res = await fetch(`${API_URL}/dashboards?owner_id=${encodeURIComponent(ownerId)}&limit=${limit}`);
+export async function listDashboards(limit: number = 20): Promise<{ success: boolean; dashboards?: Dashboard[]; error?: string }> {
+  const res = await fetch(`${API_URL}/dashboards?limit=${limit}`);
   if (!res.ok) {
     throw new Error(`API error: ${res.status} ${res.statusText}`);
   }
+  return res.json();
+}
+
+export async function refreshDashboard(dashboardId: string, widgetIds?: string[]): Promise<DashboardRefreshResponse> {
+  const res = await fetch(`${API_URL}/dashboards/${dashboardId}/refresh`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ widget_ids: widgetIds && widgetIds.length ? widgetIds : null }),
+  });
+
+  if (!res.ok) {
+    throw new Error(`API error: ${res.status} ${res.statusText}`);
+  }
+
   return res.json();
 }
 
