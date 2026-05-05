@@ -30,17 +30,28 @@ async def async_client():
 ```
 *Lưu ý: Thêm `pytest-asyncio` vào file cấu hình (ví dụ `pytest.ini` hoặc `pyproject.toml`) để hỗ trợ test bất đồng bộ.*
 
-## 3. Viết Test Case cơ bản
-Một test case cơ bản gọi API và kiểm tra status code cũng như dữ liệu trả về:
+## 3. Thực thi Test Case Từ Dữ Liệu Sinh Tự Động & Ghi Output
+Thay vì viết test case thủ công từng cái một, **bạn phải lấy danh sách test case** đã được sinh ra bởi skill `Automated Test Case Generation` (được lưu tại `.agents/agents/test-case-generation/output/test_cases.json` hoặc file tương tự).
+
+Ví dụ quy trình tự động đọc file JSON và chạy data-driven test:
 ```python
 import pytest
+import json
 
+# Đọc test cases từ output của skill test-case-generation
+TEST_CASES_PATH = ".agents/agents/test-case-generation/output/test_cases.json"
+try:
+    with open(TEST_CASES_PATH, "r", encoding="utf-8") as f:
+        test_cases = json.load(f)
+except FileNotFoundError:
+    test_cases = []
+
+@pytest.mark.parametrize("tc", test_cases)
 @pytest.mark.asyncio
-async def test_get_items(async_client):
-    response = await async_client.get("/api/v1/items")
-    assert response.status_code == 200
-    data = response.json()
-    assert isinstance(data, list)
+async def test_api_dynamic(async_client, tc):
+    # tc chứa: tc_id, description, input, expected_status
+    response = await async_client.post("/api/v1/endpoint", json=tc["input"])
+    assert response.status_code == tc["expected_status"]
 ```
 
 ## 4. Mocking các dịch vụ bên ngoài
@@ -56,8 +67,11 @@ async def override_get_db_session():
 app.dependency_overrides[get_db_session] = override_get_db_session
 ```
 
-## 5. Chạy Test
+## 5. Chạy Test & Lưu Kết Quả (Output)
 Chạy toàn bộ test integration bằng lệnh:
 ```bash
-pytest tests/integration/ -v
+pytest tests/integration/ -v > .agents/agents/api-integration/output/pytest_results.txt
 ```
+
+**QUAN TRỌNG:** Sau khi quá trình kiểm thử chạy xong, bạn (AI Agent) **phải thu thập kết quả** (Pass/Fail của từng test case, lỗi trả về nếu có) và ghi lại thành báo cáo dưới dạng Markdown tại `.agents/agents/api-integration/output/api_test_results.md`. 
+Skill **Test Report Writing** sẽ lấy dữ liệu từ file output này để tổng hợp báo cáo cuối cùng.
