@@ -1,7 +1,10 @@
 # User Story và Bối cảnh Dự án Agent SQL
 
 ## Bối cảnh
-Doanh nghiệp/nhóm phân tích muốn khai thác dữ liệu từ Supabase Postgres nhưng không có kỹ năng SQL hoặc không muốn viết SQL thủ công. Hệ thống cần chuyển đổi ngôn ngữ tự nhiên sang SQL SELECT an toàn, thực thi và hiển thị kết quả nhanh trên giao diện web.
+Doanh nghiệp/nhóm phân tích muốn khai thác dữ liệu nhưng không có kỹ năng truy vấn (SQL/NoSQL) hoặc không muốn viết code thủ công. Hệ thống cần hỗ trợ kết nối đa dạng nguồn dữ liệu (SQL và NoSQL) thông qua hai hình thức:
+1. Import file trực tiếp.
+2. Kết nối bằng Connection String.
+Hệ thống sẽ chuyển đổi ngôn ngữ tự nhiên sang các câu truy vấn an toàn, thực thi và hiển thị kết quả nhanh trên giao diện web.
 
 Các yêu cầu chính:
 - Chỉ cho phép truy vấn đọc (SELECT/CTE), không DDL/DML.
