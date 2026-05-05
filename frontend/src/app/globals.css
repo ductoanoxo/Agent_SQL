@@ -478,6 +478,12 @@ body {
   margin-top: 4px;
 }
 
+.comparison-diff {
+  margin-top: 12px;
+  display: grid;
+  gap: 4px;
+}
+
 @media (max-width: 900px) {
   .comparison-grid { grid-template-columns: 1fr; }
 }
@@ -541,6 +547,56 @@ body {
   justify-content: space-between;
   margin-bottom: 12px;
   gap: 12px;
+}
+
+.widget-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.widget-action-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.widget-editor {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-primary);
+}
+
+.widget-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.widget-input,
+.widget-select {
+  height: 34px;
+  padding: 0 10px;
+  font-size: 12px;
+  color: var(--text-primary);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-sm);
+}
+
+.widget-input:focus,
+.widget-select:focus {
+  outline: none;
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 2px rgba(108, 99, 255, 0.12);
 }
 
 .widget-title {

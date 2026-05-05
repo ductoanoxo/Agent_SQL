@@ -42,10 +42,12 @@ Nâng cấp hệ thống Agent SQL từ một công cụ chuyển đổi ngôn n
     1. Kéo thả widget, thay đổi kiểu biểu đồ (Bar, Line, Pie).
     2. Bộ lọc (Filter) động: Lọc theo thời gian, vùng miền mà không cần viết lại SQL.
     3. Làm mới dữ liệu (Refresh) định kỳ hoặc thủ công.
+    4. Tự động tạo dashboard/widget sau mỗi truy vấn thành công (auto-save).
 *   **Phạm vi triển khai (ưu tiên P2):**
     1. Dashboard cơ bản với bảng và 1-2 loại biểu đồ.
     2. Lưu cấu hình widget (chart type, mapping trục, format số).
     3. Refresh thủ công trước, sau đó mới đến refresh định kỳ.
+    4. Auto-save sau mỗi query, có thể chỉnh sửa lại widget khi cần.
 *   **Backend đề xuất:**
     1. API lưu dashboard: `POST /dashboard`, `GET /dashboard/{id}`, `PUT /dashboard/{id}`.
     2. Lưu cấu hình widget: `widgets[]` gồm `sql_source`, `chart_type`, `fields`, `filters`.
@@ -58,6 +60,7 @@ Nâng cấp hệ thống Agent SQL từ một công cụ chuyển đổi ngôn n
     1. Lưu và mở lại dashboard không mất cấu hình.
     2. Widget có thể làm mới dữ liệu theo SQL gốc.
     3. Người dùng thao tác lọc/sắp xếp cơ bản mà không cần viết SQL.
+    4. Mỗi truy vấn thành công tự tạo widget và hiển thị ngay trên dashboard.
 *   **Kiểm thử:**
     1. Integration tests cho lưu/mở dashboard.
     2. UI tests cho kéo thả, đổi chart, refresh.
