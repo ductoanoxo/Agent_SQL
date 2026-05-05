@@ -24,14 +24,27 @@ Tập hợp một hoặc nhiều tài liệu sau làm đầu vào:
 > 1. Bao phủ các luồng: Happy Path, Boundary/Edge Cases (dữ liệu rỗng, sai format), và Negative Cases (Lỗi xác thực, sai logic).
 > 2. Trình bày dưới dạng Bảng Markdown gồm các cột: TC ID, Mô tả (Description), Dữ liệu đầu vào (Input), Kết quả mong đợi (Expected Result)."*
 
-### Bước 3: Định dạng đầu ra mong muốn
-Bạn có thể yêu cầu sinh dưới dạng Bảng (chuẩn QA) hoặc BDD.
+### Bước 3: Định dạng và Lưu Đầu Ra (Output)
+Bạn có thể yêu cầu sinh dưới dạng Bảng (chuẩn QA) hoặc JSON để thuận tiện cho việc chạy test tự động.
+**ĐẶC BIỆT QUAN TRỌNG:** Phải lưu các Test Cases đã được sinh ra vào thư mục chuẩn của skill, ví dụ: `.agents/agents/test-case-generation/output/test_cases.json` hoặc `.agents/agents/test-case-generation/output/test_cases.md`.
 
-**Mẫu Bảng Test Case truyền thống:**
+**Mẫu Bảng Test Case truyền thống (nếu lưu dạng Markdown):**
 | TC ID | Description | Input | Expected Result |
 |-------|-------------|-------|-----------------|
 | TC_01 | Đăng nhập thành công với tài khoản đúng | username="admin", pass="123456" | HTTP 200, trả về token |
 | TC_02 | Bỏ trống mật khẩu | username="admin", pass="" | HTTP 422, message: "Field required" |
+
+**Mẫu JSON (Đề xuất để truyền sang API Integration):**
+```json
+[
+  {
+    "tc_id": "TC_01",
+    "description": "Đăng nhập thành công",
+    "input": {"username": "admin", "pass": "123456"},
+    "expected_status": 200
+  }
+]
+```
 
 **Mẫu BDD (Behavior-Driven Development) cho Automation:**
 ```gherkin

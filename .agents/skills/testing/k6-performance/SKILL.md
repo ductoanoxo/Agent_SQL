@@ -14,7 +14,14 @@ docker pull grafana/k6
 ```
 Hoặc cài đặt k6 trực tiếp trên máy host theo [tài liệu chính thức của k6](https://k6.io/docs/get-started/installation/).
 
-## 2. Viết Script Load Test (k6)
+## 2. Các Chiến Lược Kiểm Thử (Testing Strategies)
+Trong k6, bạn có thể thiết lập cấu hình `options` để chạy các loại test khác nhau tùy vào mục đích:
+
+- **Smoke Testing (Kiểm thử sơ bộ):** Được thực hiện với tải rất thấp để xác minh kịch bản test (script) hoạt động đúng và hệ thống phản hồi cơ bản trước khi chạy các bài test lớn.
+- **Load Testing (Kiểm thử tải):** Đánh giá hiệu năng hệ thống dưới mức tải dự kiến thông thường hoặc cao điểm trong thời gian ngắn, nhằm kiểm tra thời gian phản hồi (response time).
+- **Stress Testing (Kiểm thử căng thẳng):** Kiểm tra giới hạn chịu tải tối đa của hệ thống bằng cách tăng dần số lượng người dùng ảo (VUs) cho đến khi hệ thống suy giảm hiệu năng hoặc sập.
+
+## 3. Viết Script K6
 Các kịch bản test (script) thường được viết bằng JavaScript. Tạo thư mục `tests/performance/` và lưu các script `.js` tại đây.
 
 Ví dụ file `load_test.js`:
@@ -47,22 +54,27 @@ export default function () {
 }
 ```
 
-## 3. Chạy K6 Script
-Chạy test bằng Docker (map thư mục chứa test script vào container):
+## 4. Chạy K6 Script & Lưu Output
+**QUAN TRỌNG:** Tương tự như các quy trình test khác, K6 **phải lưu kết quả vào thư mục chuẩn** để các skill khác (như Test Reporting) có thể đọc dữ liệu. Sử dụng cờ `--summary-export` để k6 xuất toàn bộ kết quả ra file JSON.
+
+Chạy trực tiếp bằng command `k6`:
 ```bash
-docker run --rm -i grafana/k6 run - < tests/performance/load_test.js
-```
-Hoặc nếu chạy trực tiếp bằng command `k6`:
-```bash
-k6 run tests/performance/load_test.js
+mkdir -p .agents/agents/k6-performance/output/
+k6 run tests/performance/load_test.js --summary-export .agents/agents/k6-performance/output/k6_summary.json
 ```
 
-## 4. Phân tích kết quả
-K6 sẽ xuất ra báo cáo tóm tắt (summary) ở dạng terminal text sau khi hoàn tất. Chú ý các số liệu quan trọng sau:
+Chạy bằng Docker (cần mount volume để lưu được file ra máy host):
+```bash
+docker run --rm -v $(pwd):/app -w /app grafana/k6 run tests/performance/load_test.js --summary-export .agents/agents/k6-performance/output/k6_summary.json
+```
+
+## 5. Phân tích kết quả
+K6 sẽ xuất ra file JSON (như đã cấu hình ở trên). AI Agent (bạn) có nhiệm vụ đọc file `.agents/agents/k6-performance/output/k6_summary.json` và trích xuất các số liệu quan trọng sau để chuyển cho skill **Test Report Writing**:
 - **http_req_duration**: Thời gian phản hồi (avg, min, med, max, p(90), p(95)).
 - **http_req_failed**: Tỉ lệ phần trăm request bị lỗi.
 - **vus** và **vus_max**: Số lượng Virtual Users (người dùng ảo) tham gia vào phiên test.
+- **http_reqs**: Tổng thông lượng và số lượng requests.
 
-## 5. Best Practices
+## 6. Best Practices
 - **Tách biệt môi trường**: Chỉ chạy k6 vào môi trường staging hoặc môi trường test riêng biệt, tuyệt đối KHÔNG chạy trên production nếu chưa có kế hoạch và thông báo cụ thể.
 - **Rate limit**: Nếu server có chặn theo rate limit, script của bạn có thể bị block rất nhanh. Cần cấu hình disable rate limit ở môi trường test (hoặc mock) nếu mục tiêu là đo lường tải tối đa của hệ thống.
