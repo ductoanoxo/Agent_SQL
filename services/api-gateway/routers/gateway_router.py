@@ -1,6 +1,6 @@
 """API Gateway router."""
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from schemas.gateway_schemas import (
     AskRequest, AskResponse,
     ExplainRequest, ExplainResponse,
@@ -12,10 +12,13 @@ from schemas.dashboard_schemas import (
     DashboardUpdateRequest,
     DashboardResponse,
     DashboardListResponse,
+    DashboardRefreshRequest,
+    DashboardRefreshResponse,
 )
 from services.gateway_service import gateway_service
 from services.dashboard_service import dashboard_service
 from core.history import history_manager
+from core.auth import get_user_id
 
 router = APIRouter()
 
@@ -71,12 +74,12 @@ async def get_history(limit: int = 20):
 
 
 @router.post("/dashboards", response_model=DashboardResponse)
-async def create_dashboard(request: DashboardCreateRequest):
+async def create_dashboard(request: DashboardCreateRequest, user_id: str = Depends(get_user_id)):
     """Create a new dashboard."""
     try:
         dashboard = dashboard_service.create(
             name=request.name,
-            owner_id=request.owner_id,
+            owner_id=user_id,
             description=request.description,
             widgets=[w.model_dump() for w in request.widgets],
         )
@@ -86,20 +89,20 @@ async def create_dashboard(request: DashboardCreateRequest):
 
 
 @router.get("/dashboards", response_model=DashboardListResponse)
-async def list_dashboards(owner_id: str = "public", limit: int = 20):
+async def list_dashboards(limit: int = 20, user_id: str = Depends(get_user_id)):
     """List dashboards for an owner."""
     try:
-        dashboards = dashboard_service.list(owner_id=owner_id, limit=limit)
+        dashboards = dashboard_service.list(owner_id=user_id, limit=limit)
         return DashboardListResponse(success=True, dashboards=dashboards)
     except Exception as e:
         return DashboardListResponse(success=False, error=str(e))
 
 
 @router.get("/dashboards/{dashboard_id}", response_model=DashboardResponse)
-async def get_dashboard(dashboard_id: str):
+async def get_dashboard(dashboard_id: str, user_id: str = Depends(get_user_id)):
     """Get a dashboard by id."""
     try:
-        dashboard = dashboard_service.get(dashboard_id)
+        dashboard = dashboard_service.get(dashboard_id, owner_id=user_id)
         if not dashboard:
             return DashboardResponse(success=False, error="Dashboard not found")
         return DashboardResponse(success=True, dashboard=dashboard)
@@ -108,15 +111,39 @@ async def get_dashboard(dashboard_id: str):
 
 
 @router.put("/dashboards/{dashboard_id}", response_model=DashboardResponse)
-async def update_dashboard(dashboard_id: str, request: DashboardUpdateRequest):
+async def update_dashboard(
+    dashboard_id: str,
+    request: DashboardUpdateRequest,
+    user_id: str = Depends(get_user_id),
+):
     """Update a dashboard."""
     try:
         fields = request.model_dump(exclude_unset=True)
         if "widgets" in fields and fields["widgets"] is not None:
             fields["widgets"] = [w.model_dump() for w in fields["widgets"]]
-        dashboard = dashboard_service.update(dashboard_id, fields)
+        dashboard = dashboard_service.update(dashboard_id, owner_id=user_id, fields=fields)
         if not dashboard:
             return DashboardResponse(success=False, error="Dashboard not found")
         return DashboardResponse(success=True, dashboard=dashboard)
     except Exception as e:
         return DashboardResponse(success=False, error=str(e))
+
+
+@router.post("/dashboards/{dashboard_id}/refresh", response_model=DashboardRefreshResponse)
+async def refresh_dashboard(
+    dashboard_id: str,
+    request: DashboardRefreshRequest,
+    user_id: str = Depends(get_user_id),
+):
+    """Refresh widget data for a dashboard."""
+    try:
+        results, error = await dashboard_service.refresh(
+            dashboard_id=dashboard_id,
+            owner_id=user_id,
+            widget_ids=request.widget_ids,
+        )
+        if error:
+            return DashboardRefreshResponse(success=False, error=error)
+        return DashboardRefreshResponse(success=True, results=results)
+    except Exception as e:
+        return DashboardRefreshResponse(success=False, error=str(e))

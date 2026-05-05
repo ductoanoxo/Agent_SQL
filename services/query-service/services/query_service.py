@@ -3,6 +3,7 @@
 import logging
 import time
 from core.database import db_manager
+from core.errors import map_query_error
 from core.security import validate_sql
 from domain.models import QueryResult
 
@@ -40,10 +41,10 @@ class QueryService:
                 success=True,
             )
         except Exception as e:
-            logger.error(f"Query execution error: {e}")
+            logger.exception("Query execution error")
             return QueryResult(
                 success=False,
-                error=f"Query execution failed: {str(e)}",
+                error=map_query_error(e),
             )
 
     def health_check(self) -> bool:
