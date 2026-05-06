@@ -124,14 +124,14 @@ export default function ChartVisualization({
           onClick={() => setChartType('line')}
           type="button"
         >
-          📈 Line
+          Line
         </button>
         <button
           className={`chart-toggle-btn ${chartType === 'bar' ? 'active' : ''}`}
           onClick={() => setChartType('bar')}
           type="button"
         >
-          📊 Bar
+          Bar
         </button>
       </div>
 
@@ -207,9 +207,6 @@ export default function ChartVisualization({
   return (
     <div className="card fade-in-up stagger-5">
       <div className="card-title">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-          <path d="M18 20V10M12 20V4M6 20v-6" />
-        </svg>
         {title}
       </div>
       {chartContent}

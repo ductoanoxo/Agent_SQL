@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useCallback, useEffect, useRef } from 'react';
+import { useRouter } from 'next/navigation';
 import VideoBackground from '@/components/VideoBackground';
 import NavBar from '@/components/NavBar';
 import HeroSearchInput from '@/components/HeroSearchInput';
@@ -13,6 +14,7 @@ import LoadingSkeleton from '@/components/LoadingSkeleton';
 import DashboardPanel from '@/components/DashboardPanel';
 import { askQuestion, runManualQuery, createDashboard, listDashboards, updateDashboard, refreshDashboard } from '@/lib/api';
 import { AskResponse, Dashboard, DashboardWidget, WidgetRefreshResult } from '@/types';
+import { createClient } from '@/lib/supabase';
 
 type AppState = 'idle' | 'loading' | 'success' | 'error';
 
@@ -30,6 +32,10 @@ function formatColumnList(columns: string[], max: number = 6): string {
 }
 
 export default function HomePage() {
+  const router = useRouter();
+  const supabase = createClient();
+  const [user, setUser] = useState<any>(null);
+  const [authReady, setAuthReady] = useState(false);
   const [state, setState] = useState<AppState>('idle');
   const [result, setResult] = useState<AskResponse | null>(null);
   const [manualResult, setManualResult] = useState<AskResponse | null>(null);
@@ -62,6 +68,21 @@ export default function HomePage() {
     };
     checkHealth();
   }, []);
+
+  useEffect(() => {
+    // Get initial session
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setUser(session?.user ?? null);
+      setAuthReady(true);
+    });
+
+    // Listen for auth changes
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null);
+    });
+
+    return () => subscription.unsubscribe();
+  }, [supabase]);
 
   useEffect(() => {
     const loadDashboards = async () => {
@@ -133,6 +154,20 @@ export default function HomePage() {
   }, [buildWidget, dashboard, persistDashboard]);
 
   const handleSubmit = useCallback(async (query: string) => {
+    let currentUser = user;
+
+    if (!authReady) {
+      const { data: { session } } = await supabase.auth.getSession();
+      currentUser = session?.user ?? null;
+      setUser(currentUser);
+      setAuthReady(true);
+    }
+
+    if (!currentUser) {
+      router.push('/login');
+      return;
+    }
+
     setState('loading');
     setError('');
     setResult(null);
@@ -164,7 +199,7 @@ export default function HomePage() {
       setError(err instanceof Error ? err.message : 'Failed to connect to the API');
       setState('error');
     }
-  }, [handleAutoSaveToDashboard]);
+  }, [authReady, handleAutoSaveToDashboard, router, supabase.auth, user]);
 
   const handleManualRun = useCallback(async (sql: string) => {
     if (!sql.trim()) return;
@@ -374,7 +409,6 @@ export default function HomePage() {
   return (
     <main className="hero-section">
       <VideoBackground />
-
       <div className="hero-content-wrapper">
         <NavBar />
 
@@ -382,9 +416,6 @@ export default function HomePage() {
         <div className="hero-main-content">
           <div className="hero-badge">
             <span className="hero-badge-dark">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"></path>
-              </svg>
               New
             </span>
             <span className="hero-badge-text">Discover what's possible</span>
@@ -411,10 +442,6 @@ export default function HomePage() {
             {state === 'error' && (
               <div className="card error-card fade-in-up" style={{ animation: 'shake 0.4s ease-out' }}>
                 <div className="card-title" style={{ color: 'var(--accent-error)' }}>
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <circle cx="12" cy="12" r="10" />
-                    <path d="M15 9l-6 6M9 9l6 6" />
-                  </svg>
                   Error
                 </div>
                 <p className="error-message">{error}</p>

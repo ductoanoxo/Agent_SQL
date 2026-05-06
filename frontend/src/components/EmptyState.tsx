@@ -7,16 +7,15 @@ interface EmptyStateProps {
 }
 
 const SUGGESTIONS = [
-  { text: 'Show all users and their order counts', icon: '👥' },
-  { text: 'Total revenue per month in 2024', icon: '📈' },
-  { text: 'Top 5 best-selling products by quantity', icon: '🏆' },
-  { text: 'Average order value by country', icon: '🌍' },
+  { text: 'Show all users and their order counts' },
+  { text: 'Total revenue per month in 2024' },
+  { text: 'Top 5 best-selling products by quantity' },
+  { text: 'Average order value by country' },
 ];
 
 export default function EmptyState({ onSuggestionClick }: EmptyStateProps) {
   return (
     <div className="empty-state fade-in-up">
-      <div className="empty-icon">✨</div>
       <h2 className="empty-title">Ask anything about your data</h2>
       <p className="empty-subtitle">
         Type a question in natural language and get instant SQL results with visualizations
@@ -29,7 +28,6 @@ export default function EmptyState({ onSuggestionClick }: EmptyStateProps) {
             onClick={() => onSuggestionClick(s.text)}
             type="button"
           >
-            <span style={{ marginRight: '8px' }}>{s.icon}</span>
             {s.text}
           </button>
         ))}
