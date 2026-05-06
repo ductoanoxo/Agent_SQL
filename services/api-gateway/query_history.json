@@ -217,5 +217,101 @@
     "row_count": 15,
     "duration_ms": 0,
     "source": "ai"
+  },
+  {
+    "id": 20,
+    "timestamp": "2026-05-05T17:30:05.023955+00:00",
+    "question": "danh s\u00e1ch kh\u00e1ch h\u00e0ng",
+    "sql_query": "SELECT * FROM users;",
+    "sql_original": null,
+    "explanation": "This query retrieves all information about customers from the users table.",
+    "success": true,
+    "row_count": 15,
+    "duration_ms": 0,
+    "source": "ai"
+  },
+  {
+    "id": 21,
+    "timestamp": "2026-05-05T17:48:05.359309+00:00",
+    "question": "doanh thu thang 5",
+    "sql_query": "SELECT\n    SUM(o.total_amount) + SUM(oi.quantity * oi.unit_price) AS total_revenue\nFROM\n    orders o\nINNER JOIN\n    order_items oi ON o.id = oi.order_id\nWHERE\n    o.order_date >= '2023-05-01' AND o.order_date < '2023-06-01';",
+    "sql_original": null,
+    "explanation": "This query correctly calculates the total revenue generated from orders in May by summing up the total amounts from the orders and the revenue from the order items. It joins the orders and order items tables to get the necessary data and filters the results to include only those orders placed in May.",
+    "success": true,
+    "row_count": 1,
+    "duration_ms": 0,
+    "source": "ai"
+  },
+  {
+    "id": 22,
+    "timestamp": "2026-05-05T18:15:21.116116+00:00",
+    "question": "doanh thu thang 5",
+    "sql_query": "SELECT\n    SUM(o.total_amount) AS total_revenue\nFROM\n    orders o\nINNER JOIN\n    order_items oi ON o.id = oi.order_id\nWHERE\n    o.order_date >= '2023-05-01' AND o.order_date < '2023-06-01' AND o.status = 'completed';",
+    "sql_original": null,
+    "explanation": "This query calculates the total revenue generated from completed orders in May 2023. It sums up the total amounts from the orders that were completed during that month.",
+    "success": true,
+    "row_count": 1,
+    "duration_ms": 0,
+    "source": "ai"
+  },
+  {
+    "id": 23,
+    "timestamp": "2026-05-05T18:17:02.024802+00:00",
+    "question": "doanh thu thang 5",
+    "sql_query": "SELECT\n    SUM(o.total_amount) AS total_revenue\nFROM\n    orders o\nINNER JOIN\n    order_items oi ON o.id = oi.order_id\nWHERE\n    o.order_date >= '2023-05-01' AND o.order_date < '2023-06-01';",
+    "sql_original": null,
+    "explanation": "This query calculates the total revenue generated from orders placed in May 2023 by summing up the total amounts of those orders.",
+    "success": true,
+    "row_count": 1,
+    "duration_ms": 0,
+    "source": "ai"
+  },
+  {
+    "id": 24,
+    "timestamp": "2026-05-05T18:24:18.827706+00:00",
+    "question": "doanh thu thang 5",
+    "sql_query": "SELECT\n    SUM(oi.quantity * oi.unit_price) AS total_revenue\nFROM\n    orders o\nINNER JOIN\n    order_items oi ON o.id = oi.order_id\nWHERE\n    o.order_date >= '2023-05-01' AND o.order_date < '2023-06-01' AND o.status = 'completed';",
+    "sql_original": null,
+    "explanation": "This query calculates the total revenue generated from completed orders in May 2023 by multiplying the quantity of each product sold by its unit price and summing up the results.",
+    "success": true,
+    "row_count": 1,
+    "duration_ms": 0,
+    "source": "ai"
+  },
+  {
+    "id": 25,
+    "timestamp": "2026-05-05T18:31:02.957775+00:00",
+    "question": "doanh thu thang 5",
+    "sql_query": "",
+    "sql_original": null,
+    "explanation": "",
+    "success": false,
+    "row_count": 0,
+    "duration_ms": 0,
+    "source": "ai"
+  },
+  {
+    "id": 26,
+    "timestamp": "2026-05-05T18:35:12.384679+00:00",
+    "question": "doanh thu thang 5",
+    "sql_query": "SELECT SUM(o.total_amount) AS total_revenue FROM orders o WHERE EXTRACT(MONTH FROM o.order_date) = 5 AND EXTRACT(YEAR FROM o.order_date) = EXTRACT(YEAR FROM CURRENT_DATE);",
+    "sql_original": null,
+    "explanation": "This query calculates the total revenue for May of the current year by summing the total_amount from the orders table where the month is 5 and the year matches the current year.",
+    "success": true,
+    "row_count": 1,
+    "duration_ms": 0,
+    "source": "ai"
+  },
+  {
+    "id": 27,
+    "timestamp": "2026-05-06T04:35:21.608189+00:00",
+    "question": "danh s\u00e1ch 10 user \u0111\u1ea7u ti\u00ean",
+    "sql_query": "SELECT id, name, email, city, country, created_at FROM users ORDER BY id ASC LIMIT 10;",
+    "sql_original": null,
+    "explanation": "Truy v\u1ea5n n\u00e0y l\u1ea5y th\u00f4ng tin chi ti\u1ebft c\u1ee7a 10 ng\u01b0\u1eddi d\u00f9ng \u0111\u1ea7u ti\u00ean \u0111\u01b0\u1ee3c \u0111\u0103ng k\u00fd trong h\u1ec7 th\u1ed1ng, s\u1eafp x\u1ebfp theo th\u1ee9 t\u1ef1 ID t\u0103ng d\u1ea7n.",
+    "success": true,
+    "row_count": 10,
+    "duration_ms": 0,
+    "source": "ai"
   }
 ]
