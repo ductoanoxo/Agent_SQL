@@ -1,86 +1,44 @@
 ---
-name: Docker Management
-description: Hướng dẫn quản lý Docker Compose, thiết lập Hot-reload và quản lý Ports cho môi trường phát triển.
+name: docker-expert
+description: Triggers whenever the user asks to write, optimize, fix, or configure Dockerfile, docker-compose.yml, or Docker infrastructure. Contains directives for optimal containerized environments.
 ---
 
-# Quản lý Docker (Compose, Hot-reload, Ports)
+# Docker & Docker Compose: AI Assistant Directives
 
-Tài liệu này hướng dẫn cách cấu hình, khởi chạy và quản lý môi trường phát triển cục bộ bằng Docker và Docker Compose cho hệ thống gồm Frontend và Backend.
+Khi người dùng yêu cầu tạo, cập nhật, hoặc tối ưu hóa file `Dockerfile` hay `docker-compose.yml`, bạn **PHẢI** tuân thủ nghiêm ngặt các chỉ thị và nguyên tắc (Best Practices) sau đây. Không được cung cấp các đoạn mã không tuân thủ chỉ thị này trừ khi người dùng yêu cầu một thiết lập cố tình khác biệt.
 
-## 1. Quản lý Docker Compose
-Dùng `docker-compose.yml` (hoặc `docker-compose.dev.yml` cho môi trường phát triển) để định nghĩa toàn bộ stack.
+## 1. Hướng dẫn và Chỉ thị cho `Dockerfile`
 
-**Các lệnh cơ bản thường dùng:**
-- **Build và khởi động hệ thống dạng ngầm (detached):**
-  ```bash
-  docker compose up --build -d
-  ```
-- **Xem logs theo thời gian thực:**
-  ```bash
-  docker compose logs -f [service_name]
-  ```
-- **Dừng và xóa các container, network liên quan:**
-  ```bash
-  docker compose down
-  ```
-- **Xóa toàn bộ volumes (LƯU Ý: thao tác này sẽ xóa sạch dữ liệu của database cục bộ):**
-  ```bash
-  docker compose down -v
-  ```
+### 1.1 Sử dụng Multi-stage Builds
+- Trừ các kịch bản quá đơn giản, bạn **PHẢI** phân tách code thành nhiều stage (thường gồm `builder` và runtime stage). Thực hiện compile và cài dependency ở bước đầu, rồi gửi (COPY) các artifact thực thi đã biên dịch sang stage cuối cùng tĩnh gọn.
 
-## 2. Thiết lập Hot-Reload (Môi trường Dev)
-Hot-reload giúp code tự động cập nhật ngay khi bạn lưu file trên máy host mà không cần build lại image.
+### 1.2 Base Image Nhẹ (Lightweight)
+- **Bắt buộc** ưu tiên dùng các bản image `alpine` hoặc cất gọn `slim` (VD: `node:20-alpine`, `python:3.11-slim`). Việc dùng các file OS full-size (như thư viện chuẩn ubuntu/debian) chỉ được dùng khi app có library dependency cụ thể đòi hỏi C-bindings phức tạp.
 
-### 2.1 Backend (FastAPI / Uvicorn)
-- **Mount volume:** Map thư mục code gốc vào container.
-- **Lệnh chạy:** Sử dụng tùy chọn `--reload` của uvicorn.
-```yaml
-services:
-  backend:
-    build:
-      context: ./backend
-      target: development
-    volumes:
-      - ./backend:/app  # Mount source code
-    command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
-```
+### 1.3 Tối ưu Cache và Tối giản số lượng Layer
+- Tận dụng triệt để cơ chế caching: **Luôn** copy file quản lý dependency (như `package.json`, `pom.xml`, hay `requirements.txt`) và cài đặt các phụ thuộc ưu tiên. BƯỚC ĐÓ PHẢI NẰM CÁCH XA bước `COPY . .` toàn file.
+- Gộp các shell directive. Ràng buộc các execution script logic lại bằng tham số command shell `&&` và backslash `\`.
+- Dọn dẹp cache sinh ra từ các Package Manager trong cùng một layer cấu thành `RUN` (VD: `pip install --no-cache-dir ...` hoặc `apt-get clean && rm -rf /var/lib/apt/lists/*`).
 
-### 2.2 Frontend (Vite / React)
-- **Mount volume:** Map thư mục mã nguồn. Ngoại trừ `node_modules` (dùng named volume) để tránh xung đột hệ điều hành giữa Host và Container.
-- **Lệnh chạy:** Sử dụng máy chủ dev mặc định của Vite. Thêm tham số `--host` để map được ra ngoài.
-```yaml
-services:
-  frontend:
-    build:
-      context: ./frontend
-    volumes:
-      - ./frontend:/app
-      - /app/node_modules # Giữ node_modules bên trong container
-    command: npm run dev -- --host
-```
+### 1.4 Bảo mật với Non-root User
+- **KHÔNG ĐƯỢC PHÉP** để container startup chạy ứng dụng dưới local root bằng mặc định. Bạn **PHẢI CODE** bước tạo một system group/user (VD: `appuser`) cho Docker OS và thêm section `USER appuser` trước chỉ thị `ENTRYPOINT` hoặc `CMD`.
 
-## 3. Quản lý Ports (Cổng giao tiếp)
-Quy tắc map port trong `docker-compose.yml`:
-`"HOST_PORT:CONTAINER_PORT"`
+### 1.5. Always Ignore Files
+- Tạo hoặc luôn nhắc người dùng cấu hình `.dockerignore`. Các tệp `.git`, `.env`, `node_modules/`, `__pycache__/` phải bị loại trừ khỏi Build contexts.
 
-- Tránh xung đột với các service đang chạy sẵn trên máy host.
-- **Frontend (Vite):** Thường map `5173:5173` hoặc `3000:5173`.
-- **Backend (FastAPI):** Thường map `8000:8000`.
-- **Database (PostgreSQL):** Thường map `5432:5432`.
+---
 
-### Xử lý lỗi "Port is already allocated"
-1. Kiểm tra tiến trình nào đang chiếm cổng trên host (trên Linux/macOS):
-   ```bash
-   lsof -i :8000
-   ```
-2. Dừng tiến trình đó (`kill -9 <PID>`) hoặc thay đổi số `HOST_PORT` trong file compose (ví dụ đổi sang `8001:8000`).
+## 2. Hướng dẫn và Chỉ thị cho `docker-compose.yml`
 
-## 4. Quản lý `.env` trong Docker
-Để truyền biến môi trường vào container một cách bảo mật, sử dụng thuộc tính `env_file`:
-```yaml
-services:
-  backend:
-    env_file:
-      - .env
-```
-Docker Compose sẽ tự động load tất cả các biến môi trường từ file `.env` nằm cùng cấp. Không nên commit file `.env` này lên Git (hãy đảm bảo đã thêm vào `.gitignore`).
+### 2.1 Cấu trúc Volume và Hot-Reload (Dev Environment)
+Khi tạo compose file cho môi trường phát triển (Dev Mode):
+- **Backend:** Setup *bind mount* từ source code trên host vào container. Khởi chạy thông qua script của command support `--reload` (hoặc nodemon, hot-reload watcher).
+- **Frontend / Node**: Setup *bind mount* project source code. **Đặc biệt lưu ý:** Nếu mount node source, bạn **PHẢI** khởi tạo mount ẩn danh (named volume) đè lên `node_modules` (Ví dụ `- /app/node_modules`) để container không bị gánh lại thư mục built hệ điều hành Host và ngược lại.
+
+### 2.2 Quản lý Bí mật Môi trường (Environment Variables)
+- **NGHIÊM CẤM** set cứng hard-code dạng chuỗi trực tiếp của credentials (như Postgres Password, JWT Secret) ở format clear-text tại `environment:`.
+- **Tập trung** nạp tham số từ `env_file: - .env` và nhắc nhở người dùng quản lý chúng ngoài .gitignore.
+
+### 2.3 Phân tách Logic Networks và Healthcheck
+- Cấu hình file phải define tên `networks` riêng để tạo isolated bridge giữa các Services.
+- Đối với các dịch vụ phụ thuộc Data/State (VD: backend cần postgres), **LUÔN thêm** tuỳ chọn `depends_on:` kết hợp logic `condition: service_healthy` lấy từ `healthcheck:` ở Database service để ngăn cấm crash loop backend báo lỗi `Connection refused`.
