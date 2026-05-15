@@ -373,5 +373,17 @@
     "row_count": 15,
     "duration_ms": 0,
     "source": "ai"
+  },
+  {
+    "id": 33,
+    "timestamp": "2026-05-15T16:35:07.166091+00:00",
+    "question": "danh s\u00e1ch kh\u00e1ch h\u00e0ng \u0111\u00e3 mua s\u1ea3n ph\u1ea9m v\u00e0o th\u00e1ng 5",
+    "sql_query": "",
+    "sql_original": null,
+    "explanation": "",
+    "success": false,
+    "row_count": 0,
+    "duration_ms": 0,
+    "source": "ai"
   }
 ]
