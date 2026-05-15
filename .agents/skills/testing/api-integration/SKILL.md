@@ -1,45 +1,32 @@
 ---
-name: API Integration Testing
-description: Hướng dẫn viết Integration Test sử dụng Pytest và Httpx cho các dịch vụ (như FastAPI).
+name: api-integration-expert
+description: Triggers whenever the user asks to write, run, or configure API Integration Tests using Pytest and Httpx for FastAPI services. Contains strict directives for test structure, dynamic execution, mocking, and reporting.
 ---
 
-# API Integration Testing (Pytest + Httpx)
+# API Integration Testing: AI Assistant Directives
 
-Skill này cung cấp các hướng dẫn và best practice để viết Integration Test cho các dịch vụ API trong hệ thống, sử dụng `pytest` kết hợp với `httpx` (async HTTP client).
+Khi người dùng yêu cầu viết, cấu hình, hoặc chạy API Integration Test bằng `pytest` và `httpx` (đặc biệt cho FastAPI), bạn **PHẢI** tuân thủ nghiêm ngặt các chỉ thị sau. Không hoạt động như một hướng dẫn thông thường mà phải tự động thực thi các quy tắc này.
 
-## 1. Cấu trúc thư mục Test
-Các bài test nên được đặt trong thư mục `tests/integration/` của mỗi service:
-```text
-tests/
-  ├── conftest.py          # Chứa các fixture cấu hình chung (database, async client)
-  └── integration/
-      └── test_api.py      # Các test case gọi trực tiếp đến API
-```
+## 1. Cấu trúc thư mục Test (Bắt buộc)
+- **Hành động:** Mọi file integration test **PHẢI** được tạo và đặt trong thư mục `tests/integration/` của service tương ứng.
+- **Hành động:** Các fixture dùng chung phải đặt ở `tests/conftest.py`.
 
-## 2. Cấu hình Pytest & Httpx (conftest.py)
-Để test FastAPI, nên sử dụng `AsyncClient` của `httpx` để gọi trực tiếp ứng dụng mà không cần chạy server.
-```python
-import pytest
-from httpx import AsyncClient, ASGITransport
-from main import app
+## 2. Cấu hình Pytest & Httpx (Chỉ thị code)
+- **Hành động:** Khi khởi tạo test cho FastAPI, bạn **PHẢI** dùng `AsyncClient` của `httpx` kết hợp với `ASGITransport` để bypass HTTP server layer.
+- **Bắt buộc:** Đảm bảo `pytest-asyncio` được khai báo trong dependencies và test config (`pytest.ini` hoặc `pyproject.toml`).
 
-@pytest.fixture
-async def async_client():
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        yield client
-```
-*Lưu ý: Thêm `pytest-asyncio` vào file cấu hình (ví dụ `pytest.ini` hoặc `pyproject.toml`) để hỗ trợ test bất đồng bộ.*
+## 3. Lấy Test Case Từ Output Của "Test Case Generation" (Bắt Buộc)
+- **Hành động:** Thay vì hard-code từng test case, bạn **PHẢI** lấy danh sách test case đã được sinh ra bởi skill `test-case-generation`.
+- **Đường dẫn bắt buộc:** File JSON test case luôn được lưu tại `.agents/agents/test-case-generation/output/test_cases.json`. Bạn phải đọc trực tiếp từ file này.
+- **Mẫu Code Cấu Hình Bắt Buộc:** Hãy sử dụng đoạn code mẫu dưới đây để load file JSON và dùng `@pytest.mark.parametrize` lặp qua tập dữ liệu data-driven:
 
-## 3. Thực thi Test Case Từ Dữ Liệu Sinh Tự Động & Ghi Output
-Thay vì viết test case thủ công từng cái một, **bạn phải lấy danh sách test case** đã được sinh ra bởi skill `Automated Test Case Generation` (được lưu tại `.agents/agents/test-case-generation/output/test_cases.json` hoặc file tương tự).
-
-Ví dụ quy trình tự động đọc file JSON và chạy data-driven test:
 ```python
 import pytest
 import json
+import os
 
 # Đọc test cases từ output của skill test-case-generation
-TEST_CASES_PATH = ".agents/agents/test-case-generation/output/test_cases.json"
+TEST_CASES_PATH = os.path.join(os.getcwd(), ".agents/agents/test-case-generation/output/test_cases.json")
 try:
     with open(TEST_CASES_PATH, "r", encoding="utf-8") as f:
         test_cases = json.load(f)
@@ -50,28 +37,15 @@ except FileNotFoundError:
 @pytest.mark.asyncio
 async def test_api_dynamic(async_client, tc):
     # tc chứa: tc_id, description, input, expected_status
-    response = await async_client.post("/api/v1/endpoint", json=tc["input"])
-    assert response.status_code == tc["expected_status"]
-```
-
-## 4. Mocking các dịch vụ bên ngoài
-Trong Integration Test, nếu API gọi tới các external service (ví dụ LLM, OpenRouter, Database khác), hãy sử dụng `pytest-mock` hoặc Dependency Injection (`app.dependency_overrides` trong FastAPI) để mock chúng.
-
-```python
-from main import app, get_db_session
-
-async def override_get_db_session():
-    # Return a mock or test database session
+    # Thực hiện test logic ở đây
     pass
-
-app.dependency_overrides[get_db_session] = override_get_db_session
 ```
 
-## 5. Chạy Test & Lưu Kết Quả (Output)
-Chạy toàn bộ test integration bằng lệnh:
-```bash
-pytest tests/integration/ -v > .agents/agents/api-integration/output/pytest_results.txt
-```
+## 4. Bắt buộc Mocking External Services (LLM, Database)
+- **Hành động:** Trong Integration Test, tuyệt đối **KHÔNG** gọi trực tiếp đến dịch vụ bên thứ 3 tính phí (như OpenRouter) hay Database production.
+- **Cách thức:** Bạn **PHẢI** dùng FastAPI `app.dependency_overrides` để override các dependencies (VD: session database) thành Mock. Dùng `pytest-mock` (mocker) cho những object không inject.
 
-**QUAN TRỌNG:** Sau khi quá trình kiểm thử chạy xong, bạn (AI Agent) **phải thu thập kết quả** (Pass/Fail của từng test case, lỗi trả về nếu có) và ghi lại thành báo cáo dưới dạng Markdown tại `.agents/agents/api-integration/output/api_test_results.md`. 
-Skill **Test Report Writing** sẽ lấy dữ liệu từ file output này để tổng hợp báo cáo cuối cùng.
+## 5. Thực thi và Xuất Báo Cáo Tự Động (Kritikal Flow)
+- **Hành động thực thi:** Nếu được yêu cầu chạy test test, dùng lệnh `pytest tests/integration/ -v > .agents/agents/api-integration/output/pytest_results.txt`.
+- **Nhiệm vụ Agent (Bắt buộc):** Chạy xong, bạng **PHẢI** tự động đọc output sinh ra để tổng kết tỷ lệ Pass/Fail, phân tích log lỗi, và ghi ra **Markdown Report** tại `.agents/agents/api-integration/output/api_test_results.md`.
+- File report này là đầu vào tối quan trọng cho kỹ năng `Test Report Writing`, nên không được phép bỏ qua bước này.

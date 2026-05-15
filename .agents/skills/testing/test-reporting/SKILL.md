@@ -13,12 +13,13 @@ Nhiệm vụ của skill này rất đơn giản:
 
 ---
 
-## Quy trình thực hiện (Workflow)
+## Quy trình thực hiện Bắt Buộc (AI Workflow)
 
-- **Từ API Tests**: Đọc file kết quả tại `.agents/agents/api-integration/output/api_test_results.md` (hoặc `.txt`) để trích xuất số lượng Pass/Fail và danh sách lỗi.
-- **Từ Performance Tests**: Đọc file JSON tại `.agents/agents/k6-performance/output/k6_summary.json` để trích xuất `http_req_duration` (Min, Avg, Max, P90, P95, P99), tổng số Requests, Error Rate, và Throughput.
-- **Từ Frontend Tests**: Đọc báo cáo tại `.agents/agents/testing-frontend/output/frontend_test_report.md` để lấy danh sách Bug, Warning, Đề xuất và đường dẫn ảnh chụp màn hình.
-- **Tạo Report**: Copy đoạn mã Markdown bên dưới, tạo file `test_report.md` và thay thế các ngoặc vuông `[...]` bằng số liệu/dữ liệu thực tế.
+Bạn **PHẢI** đọc dữ liệu từ đúng các đường dẫn sau (nếu có) để tổng hợp:
+- **Từ API Tests**: Mở và phân tích file `.agents/agents/api-integration/output/api_test_results.md` (hoặc `.txt`) để lấy số lượng Pass/Fail và danh sách lỗi.
+- **Từ Performance Tests**: Đọc file `.agents/agents/k6-performance/output/k6_summary.json` để trích xuất `http_req_duration` (Min, Avg, Max, P90, P95, P99), tổng số Requests, Error Rate, và Throughput.
+- **Từ Frontend Tests**: Đọc báo cáo tại `.agents/agents/testing-frontend/output/frontend_test_report.md` lấy danh sách Bug, Warning, Ảnh chụp.
+- **Tạo Report**: Bạn **PHẢI** copy đoạn mã Markdown Template bên dưới, tạo file `test_report.md` (tại `.agents/agents/test-reporting/output/test_report.md`) và thay thế các ngoặc vuông `[...]` bằng dữ liệu đã thu thập. Mọi field đều phải được điền. Mọi thông tin ngoại lệ phải ghi "N/A" thay vì bỏ trống.
 
 ---
 
