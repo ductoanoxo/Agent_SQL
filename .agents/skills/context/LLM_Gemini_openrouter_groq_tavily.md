@@ -52,46 +52,42 @@ embedding = client.embeddings.create(
 print(embedding.data[0].embedding)
 ```
 
-### 1.2. Gọi LLM Model với Multimodal (JavaScript/Node.js)
+### 1.2. Gọi LLM Model với Multimodal (Thư viện  openai)
 Đoạn code dưới đây được viết bằng JavaScript, minh họa cách gọi model `gpt-4o-mini` để xử lý hình ảnh (Vision). Bạn truyền vào một đường link ảnh và yêu cầu mô hình phân tích nội dung.
-```javascript
-import OpenAI from 'openai';
+```python
+from openai import OpenAI
 
-const openai = new OpenAI({
-  baseURL: "[https://openrouter.ai/api/v1](https://openrouter.ai/api/v1)",
-  apiKey: "<OPENROUTER_API_KEY>",
-  defaultHeaders: {
-    "HTTP-Referer": "<YOUR_SITE_URL>", // Optional. Site URL for rankings on openrouter.ai.
-    "X-OpenRouter-Title": "<YOUR_SITE_NAME>", // Optional. Site title for rankings on openrouter.ai.
+client = OpenAI(
+  base_url="https://openrouter.ai/api/v1",
+  api_key="<OPENROUTER_API_KEY>",
+)
+
+completion = client.chat.completions.create(
+  extra_headers={
+    "HTTP-Referer": "<YOUR_SITE_URL>", # Optional. Site URL for rankings on openrouter.ai.
+    "X-OpenRouter-Title": "<YOUR_SITE_NAME>", # Optional. Site title for rankings on openrouter.ai.
   },
-});
-
-async function main() {
-  const completion = await openai.chat.completions.create({
-    model: "openai/gpt-4o-mini",
-    messages: [
-      {
-        "role": "user",
-        "content": [
-          {
-            "type": "text",
-            "text": "What is in this image?"
-          },
-          {
-            "type": "image_url",
-            "image_url": {
-              "url": "[https://live.staticflickr.com/3851/14825276609_098cac593d_b.jpg](https://live.staticflickr.com/3851/14825276609_098cac593d_b.jpg)"
-            }
+  extra_body={},
+  model="openai/gpt-4o-mini",
+  messages=[
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "What is in this image?"
+        },
+        {
+          "type": "image_url",
+          "image_url": {
+            "url": "https://live.staticflickr.com/3851/14825276609_098cac593d_b.jpg"
           }
-        ]
-      }
-    ]
-  });
-
-  console.log(completion.choices[0].message);
-}
-
-main();
+        }
+      ]
+    }
+  ]
+)
+print(completion.choices[0].message.content)
 ```
 
 ---
