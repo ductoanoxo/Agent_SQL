@@ -125,9 +125,53 @@
 
 ---
 
+### 7. 🔐 Quản lý Người dùng & Phân quyền (Auth & RBAC)
+
+| | |
+|:---|:---|
+| **ROADMAP** | Section 4.1 — Supabase Hardening & Audit |
+| **Trạng thái** | Mọi truy vấn hiện tại đều là ẩn danh. Chưa có sự phân biệt giữa Admin và User. |
+| **Cần làm** | |
+
+- [ ] Tích hợp Supabase Auth (Email/Password & Google OAuth)
+- [ ] Thiết lập Row Level Security (RLS) để user chỉ thấy lịch sử truy vấn của chính mình
+- [ ] Phân quyền Admin: Người duy nhất được phép cấu hình Connection String và Schema Masking
+- [ ] Ghi Log (Audit Trail): Lưu vết ai đã chạy câu lệnh SQL nào vào lúc nào
+
+---
+
+### 8. 💰 Kiểm soát Chi phí & Caching (Cost Control)
+
+| | |
+|:---|:---|
+| **ROADMAP** | Section 6 — Cost & Monitoring |
+| **Trạng thái** | Chưa có cơ chế chặn spam câu hỏi. Gọi API LLM trực tiếp mọi lúc. |
+| **Cần làm** | |
+
+- [ ] **Semantic Caching:** Lưu kết quả câu hỏi vào Redis/Supabase. Nếu câu hỏi tương tự xuất hiện, trả về kết quả ngay mà không gọi LLM.
+- [ ] **Rate Limiting:** Giới hạn mỗi user chỉ được hỏi tối đa N câu/ngày (VD: 50 câu).
+- [ ] **Token Tracking:** Thống kê chi phí sử dụng AI theo từng người dùng hoặc phòng ban.
+- [ ] Query Timeout: Tự động ngắt các truy vấn SQL chạy quá 30 giây để tránh treo DB.
+
+---
+
+### 9. 🧠 Tầng ngữ nghĩa (Business Semantic Layer)
+
+| | |
+|:---|:---|
+| **ROADMAP** | Section 3.3 — Semantic Layer & Knowledge Graph |
+| **Trạng thái** | AI chỉ làm việc với Schema kỹ thuật, chưa hiểu logic kinh doanh. |
+| **Cần làm** | |
+
+- [ ] Xây dựng giao diện "Từ điển thuật ngữ" (Glossary) cho Admin.
+- [ ] Lưu trữ Business Logic (VD: Lợi nhuận = Doanh thu - Chi phí) vào Vector DB để AI tra cứu.
+- [ ] Cấu hình "Câu hỏi mẫu" (Few-shot samples) để AI học cách viết SQL cho các yêu cầu khó.
+
+---
+
 ## 🟢 Ưu tiên Thấp (Plan khi hoàn thành các phần trên)
 
-### 7. 🧠 AI Nâng cao (P3 theo ROADMAP)
+### 10. 🧠 AI Nâng cao (P3 theo ROADMAP)
 
 | | |
 |:---|:---|
@@ -141,7 +185,7 @@
 
 ---
 
-### 8. 🏗️ Hạ tầng & Observability
+### 11. 🏗️ Hạ tầng & Observability
 
 | | |
 |:---|:---|
@@ -163,11 +207,14 @@
 | **1** | Security Hardening & Trivy Scan | PRD blocker — bắt buộc trước mọi release |
 | **2** | QA Automation (API + k6 + Test Report) | PRD yêu cầu 100% pass trước Production |
 | **3** | SQL Editor Enhancement (P1) | Trọng tâm ROADMAP Phase 1 |
-| **4** | Lịch sử Truy vấn UI | Feature quan trọng cho End-user, Backend đã sẵn sàng |
-| **5** | Dashboard Nâng cao (P2) | ROADMAP Phase 2, cần thêm UI complexity |
-| **6** | Kết nối Dữ liệu Động | Cần verify end-to-end, nhiều unknown |
-| **7** | AI Nâng cao (P3) | Nice-to-have, phụ thuộc vào timeline |
-| **8** | Hạ tầng & Observability | Đã có baseline, bổ sung dần |
+| **4** | Quản lý Người dùng & Auth | Cần thiết để triển khai RLS và bảo mật dữ liệu |
+| **5** | Kiểm soát Chi phí & Caching | Tối ưu vận hành và ngăn chặn spam API |
+| **6** | Lịch sử Truy vấn UI | Feature quan trọng cho End-user, Backend đã sẵn sàng |
+| **7** | Dashboard Nâng cao (P2) | ROADMAP Phase 2, cần thêm UI complexity |
+| **8** | Kết nối Dữ liệu Động | Cần verify end-to-end, nhiều unknown |
+| **9** | Tầng ngữ nghĩa (Semantic Layer) | Chìa khóa để tăng độ chính xác lên 100% |
+| **10** | AI Nâng cao (P3) | Nice-to-have, phụ thuộc vào timeline |
+| **11** | Hạ tầng & Observability | Đã có baseline, bổ sung dần |
 
 ---
 
