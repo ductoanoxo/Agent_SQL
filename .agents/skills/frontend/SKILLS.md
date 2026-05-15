@@ -1,52 +1,39 @@
-
 ---
 
-### Tên Skill: Kiến trúc sư UI/UX Modern SaaS (Modern SaaS UI/UX Architect)
+### Tên Skill: Kiến trúc sư UI/UX Modern SaaS (Data Bridge Style with Video Background)
 
 **Mô tả:** 
-Skill này chuyên chịu trách nhiệm xây dựng các component giao diện mang phong cách SaaS hiện đại (ưu tiên light-mode, kết hợp glassmorphism). Yêu cầu độ chính xác pixel-perfect về khoảng cách, tuân thủ nghiêm ngặt hệ thống typography và sử dụng JavaScript thuần túy cho các luồng animation phức tạp thay vì CSS transitions.
+Skill này chịu trách nhiệm xây dựng giao diện kết hợp giữa Video Background sinh động và phong cách thiết kế Modern SaaS Light-Mode (lấy cảm hứng từ Wren AI). Yêu cầu đảm bảo độ tương phản cao giữa text và video nền, sử dụng kính mờ (backdrop-blur) tinh tế.
 
-#### 1. Quy tắc Quản lý Video & Animation (Strict JS Constraints)
-*   **Không sử dụng CSS Transitions cho luồng Play/Loop:** Mọi hiệu ứng mờ (fade) của video background **bắt buộc** phải dùng `requestAnimationFrame` qua JavaScript.
-*   **Logic Fade-in:** Kích hoạt quá trình fade-in kéo dài 250ms ngay khi tải xong hoặc khi bắt đầu vòng lặp mới.
-*   **Logic Fade-out:** Lắng nghe sự kiện `timeUpdate`. Khi video còn đúng `0.55s`, kích hoạt fade-out kéo dài 250ms.
-*   **Quản lý State & Tránh xung đột:** 
-    *   Sử dụng biến `fadingOutRef` (boolean) để chặn việc gọi lại fade-out nhiều lần từ `timeUpdate`.
-    *   Mỗi khi một hiệu ứng fade mới bắt đầu, **phải** cancel toàn bộ animation frames đang chạy trước đó.
-    *   Hiệu ứng fade phải tiếp nối từ `opacity` hiện tại (không được giật cục - no snapping).
-*   **Logic Reset Loop:** Khi sự kiện `ended` kích hoạt -> set opacity = 0 -> delay 100ms -> set `currentTime = 0` -> play() -> gọi hàm fade-in.
-*   **Định dạng Background:** Video luôn phải set `width: 115%`, `height: 115%`, căn giữa theo chiều ngang và anchor tại top (`object-position: top`).
+#### 1. Quy tắc Quản lý Video Background
+*   **Video Local:** Sử dụng video background local (`/bg-video.mp4`) để đảm bảo hiệu suất.
+*   **Light Overlay (Rất quan trọng):** Video container phải có lớp phủ overlay cân bằng (`radial-gradient` với `rgba(255, 255, 255, 0.15)` sang `rgba(248, 250, 252, 0.7)`) kèm theo `backdrop-filter: blur(1px)`. Việc này giúp làm mờ nhẹ video nền, đảm bảo các text tối màu của Light Theme có thể đọc rõ mà không bị chìm vào video nhưng vẫn giữ được chiều sâu của video.
+*   Video luôn phải set `width: 100%`, `height: 100%`, căn giữa theo chiều ngang và anchor tại center (`object-position: center`, `object-fit: cover`).
 
-#### 2. Hệ thống Typography Cốt lõi
-Mọi text trong component phải được map chính xác với hệ thống font sau. Không sử dụng font mặc định nếu không có khai báo.
-*   **Font Families:** Cần import đầy đủ Schibsted Grotesk, Inter, Noto Sans, Fustat (Weights: 400, 500, 600, 700).
-*   **Tracking & Line-height (Rất quan trọng):** 
-    *   Headline (Fustat Bold 80px) bắt buộc đi kèm tracking âm (`letter-spacing: -4.8px`) và `line-height: none` (hoặc `1`).
-    *   Logo/Brand (Schibsted Grotesk SemiBold 24px) đi kèm `letter-spacing: -1.44px`.
-    *   Subtitle (Fustat Medium 20px) đi kèm `letter-spacing: -0.4px`.
+#### 2. Hệ thống Typography Cốt lõi (Data Bridge Light Theme)
+*   **Font Families:** Ưu tiên sử dụng Inter hoặc Plus Jakarta Sans.
+*   **Màu sắc Text:** Tiêu đề (Headline) sử dụng màu dark slate (`#0f172a`), Subtitle sử dụng màu xám (`#475569`).
+*   **Tracking & Line-height:** 
+    *   Headline: Font size lớn (64px+), font-weight siêu đậm (800), tracking âm (`letter-spacing: -2px`) và `line-height: 1.1`.
+    *   Logo/Brand: Kèm SVG Icon mảnh và text "Data Bridge".
 
-#### 3. Quy tắc Layout & Khoảng cách (Pixel-Perfect Spacing)
-*   **Padding tổng:** Luôn giữ `120px` horizontal padding cho các layout full-width (Navbar, Hero Container). Vertical padding của Navbar luôn là `16px`.
-*   **Spacing Hierarchy (Khoảng cách phân cấp):**
-    *   Gap giữa Navbar và Hero Content: `60px`.
-    *   Gap giữa Header Text và Input Box: `44px`.
-    *   Gap nội bộ (giữa Badge -> Title -> Subtitle): `34px`.
-*   **Bố cục đặc biệt:** Chấp nhận sử dụng negative margin (ví dụ: `-mt-[50px]`) để đẩy khối Hero Content lên trên, tạo sự cân bằng thị giác với Video Background.
+#### 3. Quy tắc Layout & Khoảng cách
+*   **Floating Navbar:** Thanh điều hướng không kéo dài toàn màn hình (full-width) mà là dạng **Floating Pill** (bo tròn `9999px`), có nền trắng kính mờ `rgba(255, 255, 255, 0.85)` và bóng đổ cực nhẹ.
+*   **Bố cục Hero Content:** Căn giữa, giới hạn `max-width: 900px`. Các thẻ Badge (Huy hiệu) dùng nền xanh nhạt (`#eff6ff`), chữ xanh đậm (`#1e40af`).
 
-#### 4. Quy tắc UI/UX & Tương tác (SaaS Aesthetics)
-*   **Hiệu ứng Glassmorphism:** Các panel nổi (như Search Input Box) phải có `backdrop-blur` kết hợp với nền tối trong suốt (ví dụ: `rgba(0,0,0,0.24)`) để tách biệt khỏi nền video.
-*   **Hệ thống Nút bấm (Button System):**
-    *   *Primary Action:* Nền đen, chữ trắng (VD: nút "Log In" 101px, nút Submit hình tròn 36px).
-    *   *Secondary Action:* Nền trong suốt hoặc xám nhạt (`#f8f8f8`), bo góc nhỏ (6px).
-    *   *Highlight Action:* Nút nâng cấp/mua credits phải dùng màu nhấn (VD: Xanh lá `rgba(90,225,76,0.89)`).
-*   **Trạng thái Input:** Vùng nhập liệu chính phải có nền trắng hoàn toàn (`#ffffff`), bo góc `12px`, có shadow đổ nhẹ, chữ placeholder màu `rgba(0,0,0,0.6)` size 16px.
+#### 4. Quy tắc UI/UX & Component (Search Box)
+*   **Search Input Complex:** 
+    *   Là một khối hộp (card) nổi bật trên nền video. 
+    *   Nền trắng (`#ffffff`), góc bo lớn (`24px`), border mảnh (`#e2e8f0`).
+    *   Bóng đổ: Sử dụng shadow rộng và mềm mại `0 20px 40px -12px rgba(0, 0, 0, 0.08)` để tách biệt khỏi video background.
+*   **Sử dụng Icon (Minimalist):** Sử dụng các SVG icon có nét mảnh (giống Lucide Icons) để tạo cảm giác chuyên nghiệp: Icon AI Sparkle, Mũi tên lên (Send), Kẹp ghim (Attach).
+*   **Hệ thống Nút bấm:**
+    *   *Primary Action:* Nút bấm chính (Submit, Login) sử dụng gradient màu xanh dương nổi bật (`#2563eb` tới `#4f46e5`).
+    *   *Secondary Action:* Nút xám nhạt (`#f8fafc`), text slate, bo tròn 9999px.
 
 #### 5. Cấu trúc Component
-Mọi file code (React/Vue/HTML) đều phải chia tách rạch ròi theo cấu trúc:
-1.  `<VideoBackground/>` (Chứa toàn bộ logic JS `requestAnimationFrame` và thẻ `<video>`).
-2.  `<NavigationBar/>` (Layout ngang, flex-between, chứa Logo và các Action buttons).
-3.  `<HeroContent/>` (Căn giữa, giới hạn `max-width`).
-    *   `<Badge/>`
-    *   `<HeadlineGroup/>` (Title + Subtitle)
-    *   `<SearchInputComplex/>` (Component chứa UI 2 tầng: Top row info, Main input, Bottom row actions).
-
+Mọi file code phải tuân thủ phân tách:
+1.  `<VideoBackground/>` (Chứa thẻ video local `bg-video.mp4` và không chứa overlay, overlay nằm ở CSS `.hero-video-container::after`).
+2.  `<NavBar/>` (Chứa Floating Pill layout).
+3.  `<HeroSearchInput/>` (Chứa ô nhập liệu nền trắng, bo góc 24px).
+4.  Các trang chính (`page.tsx`) wrap các thành phần này trong `.hero-content-wrapper` để nằm đè lên video (z-index cao).

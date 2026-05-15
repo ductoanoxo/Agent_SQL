@@ -36,10 +36,6 @@ export default function QueryInput({ onSubmit, isLoading }: QueryInputProps) {
   return (
     <div className={`card query-section fade-in-up ${isLoading ? 'loading' : ''}`}>
       <div className="card-title">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-          <circle cx="11" cy="11" r="8" />
-          <path d="m21 21-4.3-4.3" />
-        </svg>
         Ask a Question
       </div>
       <form className="query-form" onSubmit={handleSubmit}>
@@ -66,9 +62,6 @@ export default function QueryInput({ onSubmit, isLoading }: QueryInputProps) {
             </>
           ) : (
             <>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                <path d="M5 12h14M12 5l7 7-7 7" />
-              </svg>
               Ask
             </>
           )}
