@@ -313,5 +313,29 @@
     "row_count": 10,
     "duration_ms": 0,
     "source": "ai"
+  },
+  {
+    "id": 28,
+    "timestamp": "2026-05-07T09:17:51.901061+00:00",
+    "question": "danh sach user",
+    "sql_query": "",
+    "sql_original": null,
+    "explanation": "",
+    "success": false,
+    "row_count": 0,
+    "duration_ms": 0,
+    "source": "ai"
+  },
+  {
+    "id": 29,
+    "timestamp": "2026-05-07T09:27:06.348326+00:00",
+    "question": "danh sach user",
+    "sql_query": "",
+    "sql_original": null,
+    "explanation": "",
+    "success": false,
+    "row_count": 0,
+    "duration_ms": 0,
+    "source": "ai"
   }
 ]

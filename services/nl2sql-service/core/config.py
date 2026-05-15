@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     GEMINI_MODEL: str = "gemini-2.0-flash"
     
     # Coordinator Settings
-    GEMINI_MODELS: List[str] = ["gemini-3-flash-preview", "gemini-2.0-flash", "gemini-1.5-flash", "gemini-1.5-pro"]
+    GEMINI_MODELS: List[str] = ["gemini-1.5-flash", "gemini-2.0-flash", "gemini-1.5-pro"]
     GEMINI_KEYS: List[str] = []
     FAST_PASS_KEY_COUNT: int = 2
     GEMINI_TIMEOUT_MS: int = 15000
@@ -28,7 +28,7 @@ class Settings(BaseSettings):
     OPENAI_BASE_URL: str = "https://api.openai.com/v1"
     
     # OpenRouter
-    OPENROUTER_API_KEY: str = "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"
+    OPENROUTER_API_KEY: str = ""
     OPENROUTER_MODEL: str = "openai/gpt-4o-mini"
     OPENROUTER_EMBEDDING_MODEL: str = "openai/text-embedding-3-large"
 
