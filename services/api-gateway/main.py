@@ -8,6 +8,7 @@ from core.config import get_settings
 from core.kafka_producer import start_producer, stop_producer
 from core.kafka_consumer import start_consumer, stop_consumer
 from routers.gateway_router import router
+from routers.import_proxy_router import router as import_router
 
 logging.basicConfig(
     level=logging.INFO,
@@ -42,6 +43,7 @@ app.add_middleware(
 )
 
 app.include_router(router, tags=["Gateway"])
+app.include_router(import_router)
 
 
 @app.get("/")

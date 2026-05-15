@@ -7,7 +7,7 @@ export default function VideoBackground() {
     <div className="hero-video-container">
       <video
         className="hero-video"
-        src="/bg-video.mp4"
+        src="/6747258-hd_1920_1080_30fps.mp4"
         muted
         playsInline
         autoPlay

@@ -12,7 +12,10 @@ import DataTable from '@/components/DataTable';
 import ChartVisualization from '@/components/ChartVisualization';
 import LoadingSkeleton from '@/components/LoadingSkeleton';
 import DashboardPanel from '@/components/DashboardPanel';
-import { askQuestion, runManualQuery, createDashboard, listDashboards, updateDashboard, refreshDashboard } from '@/lib/api';
+import DataImport from '@/components/DataImport';
+import ConnectionSidebar from '@/components/ConnectionSidebar';
+import DatabasePreview from '@/components/DatabasePreview';
+import { askQuestion, runManualQuery, createDashboard, listDashboards, updateDashboard, refreshDashboard, getActiveConnection, SavedConnection } from '@/lib/api';
 import { AskResponse, Dashboard, DashboardWidget, WidgetRefreshResult } from '@/types';
 import { createClient } from '@/lib/supabase';
 
@@ -52,7 +55,19 @@ export default function HomePage() {
   const [apiOnline, setApiOnline] = useState<boolean | null>(null);
   const [lastQuestion, setLastQuestion] = useState<string>('');
   const [showImport, setShowImport] = useState<boolean>(false);
+  const [showConnections, setShowConnections] = useState<boolean>(false);
+  const [showPreview, setShowPreview] = useState<boolean>(false);
+  const [activeConnection, setActiveConnection] = useState<SavedConnection | null>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    try { const s = localStorage.getItem('activeConnection'); if (s) setActiveConnection(JSON.parse(s)); } catch {}
+  }, []);
+
+  // Persist activeConnection to localStorage whenever it changes
+  useEffect(() => {
+    try { localStorage.setItem('activeConnection', JSON.stringify(activeConnection)); } catch {}
+  }, [activeConnection]);
 
   // Check API health on mount
   useEffect(() => {
@@ -67,6 +82,13 @@ export default function HomePage() {
       }
     };
     checkHealth();
+  }, []);
+
+  // Sync with backend on mount (verify localStorage is still accurate)
+  useEffect(() => {
+    getActiveConnection().then(res => {
+      setActiveConnection(res.success ? (res.connection ?? null) : null);
+    }).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -98,7 +120,7 @@ export default function HomePage() {
     loadDashboards();
   }, []);
 
-  const buildWidget = useCallback((sqlSource: string, title: string) => ({
+  const buildWidget = useCallback((sqlSource: string, title: string): DashboardWidget => ({
     id: crypto.randomUUID(),
     title: title || 'Saved Query',
     sql_source: sqlSource,
@@ -189,7 +211,7 @@ export default function HomePage() {
         setResult(data);
         setManualSql(data.sql_query);
         setState('success');
-        void handleAutoSaveToDashboard(data, query);
+        // void handleAutoSaveToDashboard(data, query); // Disabled dashboard for now
       } else {
         setError(data.error || 'An unknown error occurred');
         setResult(data);
@@ -412,7 +434,24 @@ export default function HomePage() {
       <div className="hero-content-wrapper">
         <NavBar />
 
-        {showImport && <DataImport onClose={() => setShowImport(false)} />}
+        {showImport && (
+          <DataImport
+            onClose={() => setShowImport(false)}
+            onImportComplete={(_data) => {
+              setShowImport(false);
+              // Refresh active connection in case it changed
+              getActiveConnection().then(res => {
+                setActiveConnection(res.success ? (res.connection ?? null) : null);
+              }).catch(() => {});
+            }}
+          />
+        )}
+        {showConnections && (
+          <ConnectionSidebar
+            onClose={() => setShowConnections(false)}
+            onActiveChange={setActiveConnection}
+          />
+        )}
         <div className="hero-main-content">
           <div className="hero-badge">
             <span className="hero-badge-dark">
@@ -421,7 +460,7 @@ export default function HomePage() {
             <span className="hero-badge-text">Discover what's possible</span>
           </div>
 
-          <h1 className="hero-headline">Transform Data Quickly</h1>
+          <h1 className="hero-headline">Transform Data Quickly </h1>
 
           <p className="hero-subtitle">
             Upload your information and get powerful insights right away. Work smarter and achieve goals effortlessly.
@@ -431,8 +470,24 @@ export default function HomePage() {
             onSubmit={handleSubmit}
             isLoading={state === 'loading'}
             onConnectClick={() => setShowImport(true)}
+            onConnectionsClick={() => setShowConnections(true)}
+            onPreviewClick={() => setShowPreview(!showPreview)}
+            activeConnectionName={activeConnection?.name ?? null}
+            importedTables={[]}
           />
+
         </div>
+
+        {/* Full-width Database Preview Container */}
+        {showPreview && (
+          <div className="fade-in-up" style={{ width: '100%', maxWidth: '1600px', margin: '0 auto', padding: '0 24px' }}>
+            <DatabasePreview
+              activeConnectionName={activeConnection?.name ?? null}
+              inline={true}
+              onClose={() => setShowPreview(false)}
+            />
+          </div>
+        )}
 
         {/* Results Container below Hero */}
         {(state !== 'idle') && (
@@ -470,17 +525,7 @@ export default function HomePage() {
                 {/* Agent Pipeline */}
                 <AgentPipeline steps={result.metadata?.intermediate_steps || []} />
 
-                <div className="dashboard-actions">
-                  <button
-                    className="dashboard-btn primary"
-                    type="button"
-                    onClick={handleSaveToDashboard}
-                    disabled={dashboardLoading || !result?.sql_query}
-                  >
-                    {dashboardLoading ? 'Saving...' : 'Save to Dashboard'}
-                  </button>
-                </div>
-                {dashboardError && <div className="sql-error">{dashboardError}</div>}
+                {/* Dashboard logic hidden for now */}
 
                 {/* Data Table */}
                 {showComparison && (
@@ -549,19 +594,7 @@ export default function HomePage() {
                   />
                 )}
 
-                {dashboard && (
-                  <DashboardPanel
-                    dashboard={dashboard}
-                    widgetData={widgetData}
-                    widgetLoading={widgetLoading}
-                    widgetError={widgetError}
-                    onRefreshWidget={refreshWidget}
-                    onRefreshAll={handleRefreshAll}
-                    onUpdateWidget={handleUpdateWidget}
-                    onRemoveWidget={handleRemoveWidget}
-                    onMoveWidget={handleMoveWidget}
-                  />
-                )}
+                {/* DashboardPanel hidden for now */}
               </div>
             )}
           </div>

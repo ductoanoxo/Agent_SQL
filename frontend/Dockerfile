@@ -77,4 +77,9 @@ CMD ["npm", "run", "start"]
 FROM deps AS dev
 WORKDIR /app
 ENV NODE_ENV=development
+# Copy source code into image as baseline
+# Volume mount (./frontend:/app) will override this with live host files
+# Anonymous volume (/app/node_modules) protects node_modules from being overwritten
+COPY . .
 CMD ["npm", "run", "dev"]
+

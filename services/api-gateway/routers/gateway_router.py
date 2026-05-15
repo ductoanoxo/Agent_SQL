@@ -1,11 +1,12 @@
 """API Gateway router."""
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, File, Form, UploadFile
 from schemas.gateway_schemas import (
     AskRequest, AskResponse,
     ExplainRequest, ExplainResponse,
     ManualQueryRequest,
     HistoryResponse,
+    TranscriptionResponse,
 )
 from schemas.dashboard_schemas import (
     DashboardCreateRequest,
@@ -17,6 +18,7 @@ from schemas.dashboard_schemas import (
 )
 from services.gateway_service import gateway_service
 from services.dashboard_service import dashboard_service
+from services.speech_service import SpeechToTextError, speech_to_text_service
 from core.history import history_manager
 from core.auth import get_user_id
 
@@ -73,6 +75,21 @@ async def get_history(limit: int = 20):
     return HistoryResponse(entries=entries)
 
 
+@router.post("/speech/transcribe", response_model=TranscriptionResponse)
+async def transcribe_speech(
+    file: UploadFile = File(...),
+    model: str = Form("whisper-large-v3-turbo"),
+):
+    """Transcribe uploaded speech audio into text."""
+    try:
+        result = await speech_to_text_service.transcribe(file, model)
+        return TranscriptionResponse(success=True, **result)
+    except SpeechToTextError as e:
+        return TranscriptionResponse(success=False, model=model, error=str(e))
+    except Exception as e:
+        return TranscriptionResponse(success=False, model=model, error=f"Transcription failed: {e}")
+
+
 @router.post("/dashboards", response_model=DashboardResponse)
 async def create_dashboard(request: DashboardCreateRequest, user_id: str = Depends(get_user_id)):
     """Create a new dashboard."""
@@ -119,8 +136,7 @@ async def update_dashboard(
     """Update a dashboard."""
     try:
         fields = request.model_dump(exclude_unset=True)
-        if "widgets" in fields and fields["widgets"] is not None:
-            fields["widgets"] = [w.model_dump() for w in fields["widgets"]]
+        # Pydantic's model_dump recursively dumps nested objects, so fields["widgets"] is already a list of dicts.
         dashboard = dashboard_service.update(dashboard_id, owner_id=user_id, fields=fields)
         if not dashboard:
             return DashboardResponse(success=False, error="Dashboard not found")

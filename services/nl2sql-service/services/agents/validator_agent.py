@@ -2,7 +2,8 @@
 
 import logging
 from core.llm_client import BaseLLMClient
-from core.prompts import VALIDATOR_AGENT_PROMPT, DATABASE_SCHEMA
+from core.prompts import VALIDATOR_AGENT_PROMPT
+from core.schema_cache import get_schema
 from domain.models import ValidatorOutput
 
 logger = logging.getLogger(__name__)
@@ -14,12 +15,12 @@ class ValidatorAgent:
     def __init__(self, llm_client: BaseLLMClient):
         self._llm = llm_client
 
-    def run(self, user_query: str, sql_query: str, explanation: str) -> ValidatorOutput:
+    def run(self, user_query: str, sql_query: str, explanation: str, schema: str | None = None) -> ValidatorOutput:
         """Validate the generated SQL query."""
         logger.info(f"[ValidatorAgent] Validating SQL: {sql_query[:100]}...")
 
         prompt = VALIDATOR_AGENT_PROMPT.format(
-            schema=DATABASE_SCHEMA,
+            schema=schema or get_schema(),
             user_query=user_query,
             sql_query=sql_query,
             explanation=explanation,

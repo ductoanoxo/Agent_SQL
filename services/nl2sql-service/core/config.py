@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     OPENROUTER_MODEL: str = "openai/gpt-4o-mini"
     OPENROUTER_EMBEDDING_MODEL: str = "openai/text-embedding-3-large"
 
+    # Downstream services
+    QUERY_SERVICE_URL: str = "http://localhost:8001"
+
     # Service
     SERVICE_PORT: int = 8002
     SERVICE_HOST: str = "0.0.0.0"

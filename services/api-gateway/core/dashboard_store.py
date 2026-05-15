@@ -3,6 +3,7 @@
 import json
 import logging
 from contextlib import contextmanager
+from datetime import date, datetime
 from typing import Any, Generator
 
 import psycopg2
@@ -115,12 +116,17 @@ class DashboardStore:
 def _normalize_row(row: dict | None):
     if not row:
         return row
+    row = dict(row)
     widgets = row.get("widgets")
     if isinstance(widgets, str):
         try:
             row["widgets"] = json.loads(widgets)
         except json.JSONDecodeError:
             row["widgets"] = []
+    for field in ("created_at", "updated_at"):
+        value = row.get(field)
+        if isinstance(value, (datetime, date)):
+            row[field] = value.isoformat()
     return row
 
 
