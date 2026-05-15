@@ -301,30 +301,52 @@ class CoordinatorClient(BaseLLMClient):
         attempt_start = time.time()
         try:
             from openai import OpenAI
+            
+            # Determine which fallback to use
+            if self.settings.OPENAI_API_KEY and self.settings.OPENAI_API_KEY != "your-openai-api-key":
+                api_key = self.settings.OPENAI_API_KEY
+                base_url = self.settings.OPENAI_BASE_URL
+                model_name = self.settings.OPENAI_MODEL
+                provider_name = "openai"
+                extra_headers = None
+            else:
+                api_key = self.settings.OPENROUTER_API_KEY
+                base_url = "https://openrouter.ai/api/v1"
+                model_name = self.settings.OPENROUTER_MODEL
+                provider_name = "openrouter"
+                extra_headers = {
+                    "HTTP-Referer": "http://localhost:3000",
+                    "X-OpenRouter-Title": "NL2SQL Dashboard",
+                }
+
             client = OpenAI(
-                base_url=self.settings.OPENAI_BASE_URL,
-                api_key=self.settings.OPENAI_API_KEY
+                base_url=base_url,
+                api_key=api_key
             )
-            openai_model = self.settings.OPENAI_MODEL
-            response = client.chat.completions.create(
-                model=openai_model,
-                messages=[{"role": "user", "content": prompt}],
-                temperature=temperature
-            )
+            
+            kwargs = {
+                "model": model_name,
+                "messages": [{"role": "user", "content": prompt}],
+                "temperature": temperature
+            }
+            if extra_headers:
+                kwargs["extra_headers"] = extra_headers
+
+            response = client.chat.completions.create(**kwargs)
             text = response.choices[0].message.content
             elapsed_ms = int((time.time() - attempt_start) * 1000)
             
             attempts.append({
-                "provider": "openai", "model": openai_model, "key_index": None,
+                "provider": provider_name, "model": model_name, "key_index": None,
                 "key_snippet": None, "status": "ok", "elapsed_ms": elapsed_ms,
                 "error_message": None
             })
             
             result_obj = {
                 "result_text": text,
-                "provider": "openai",
-                "model": openai_model,
-                "last_model_used": openai_model,
+                "provider": provider_name,
+                "model": model_name,
+                "last_model_used": model_name,
                 "key_index": None,
                 "key_snippet": None,
                 "fallback_used": True,
@@ -336,8 +358,13 @@ class CoordinatorClient(BaseLLMClient):
             
         except Exception as e:
             elapsed_ms = int((time.time() - attempt_start) * 1000)
+            
+            # Re-evaluate provider and model in case exception happened before assignments
+            p_name = "openai" if (self.settings.OPENAI_API_KEY and self.settings.OPENAI_API_KEY != "your-openai-api-key") else "openrouter"
+            m_name = self.settings.OPENAI_MODEL if p_name == "openai" else self.settings.OPENROUTER_MODEL
+            
             attempts.append({
-                "provider": "openai", "model": self.settings.OPENAI_MODEL, "key_index": None,
+                "provider": p_name, "model": m_name, "key_index": None,
                 "key_snippet": None, "status": "permanent_error", "elapsed_ms": elapsed_ms,
                 "error_message": str(e)
             })
