@@ -180,31 +180,46 @@ export default function DatabasePreview({ onClose, activeConnectionName, inline 
               {/* Table Header */}
               <div style={{
                 background: 'var(--bg-tertiary)',
-                padding: '12px 16px',
+                padding: '10px 14px',
                 borderBottom: '1px solid var(--border-primary)',
                 display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
+                flexDirection: 'column',
+                gap: '6px',
                 flexShrink: 0
               }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-primary)', fontWeight: 600 }}>
-                  <Table size={16} color="var(--accent-primary)" />
-                  {table.name}
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                {/* Row 1: icon + name + preview button */}
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--text-primary)', fontWeight: 600, fontSize: '13px', minWidth: 0 }}>
+                    <Table size={14} color="var(--accent-primary)" style={{ flexShrink: 0 }} />
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {table.name}
+                    </span>
+                  </div>
                   <button 
                     onClick={() => loadTableData(table.name)}
-                    style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-primary)', padding: '2px 8px', borderRadius: '4px', fontSize: '11px', cursor: 'pointer', color: 'var(--accent-primary)', fontWeight: 600 }}
-                    title="Preview Data"
+                    title="Preview table data"
+                    style={{ 
+                      background: 'var(--accent-primary)', 
+                      border: 'none', 
+                      padding: '3px 8px', 
+                      borderRadius: '4px', 
+                      fontSize: '11px', 
+                      cursor: 'pointer', 
+                      color: '#fff', 
+                      fontWeight: 600,
+                      whiteSpace: 'nowrap',
+                      flexShrink: 0
+                    }}
                   >
-                    Preview Data
+                    Preview
                   </button>
-                  {table.estimated_rows !== undefined && table.estimated_rows !== null && (
-                    <div style={{ fontSize: '11px', color: 'var(--text-secondary)', background: 'var(--bg-secondary)', padding: '2px 6px', borderRadius: '4px', border: '1px solid var(--border-primary)' }}>
-                      ~{table.estimated_rows.toLocaleString()} rows
-                    </div>
-                  )}
                 </div>
+                {/* Row 2: row count badge */}
+                {table.estimated_rows !== undefined && table.estimated_rows !== null && (
+                  <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                    ~{table.estimated_rows.toLocaleString()} rows · {table.columns.length} cols
+                  </div>
+                )}
               </div>
               
               {/* Columns */}

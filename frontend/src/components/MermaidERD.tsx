@@ -2,11 +2,13 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import mermaid from 'mermaid';
-import { ZoomIn, ZoomOut, RotateCcw, Download, MousePointer2 } from 'lucide-react';
+import { ZoomIn, ZoomOut, RotateCcw, Download, MousePointer2, ChevronDown, FileCode, FileImage, ImageIcon } from 'lucide-react';
 
 interface MermaidERDProps {
   chart: string;
 }
+
+type ExportFormat = 'svg' | 'png' | 'jpg';
 
 export default function MermaidERD({ chart }: MermaidERDProps) {
   const svgRef = useRef<HTMLDivElement>(null);
@@ -15,18 +17,18 @@ export default function MermaidERD({ chart }: MermaidERDProps) {
   const [isDragging, setIsDragging] = useState(false);
   const [position, setPosition] = useState({ x: 0, y: 0 });
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
+  const [showExportMenu, setShowExportMenu] = useState(false);
+  const exportMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    // Get colors from CSS variables
     const style = getComputedStyle(document.documentElement);
     const accentPrimary = style.getPropertyValue('--accent-primary').trim() || '#2563eb';
-    const textPrimary = style.getPropertyValue('--text-primary').trim() || '#0f172a';
     const bgSecondary = style.getPropertyValue('--bg-secondary').trim() || '#ffffff';
     const bgTertiary = style.getPropertyValue('--bg-tertiary').trim() || '#f1f5f9';
 
     mermaid.initialize({
       startOnLoad: false,
-      theme: 'neutral', // Neutral is cleaner and more predictable for overrides
+      theme: 'neutral',
       securityLevel: 'loose',
       fontFamily: "'Inter', sans-serif",
       themeVariables: {
@@ -41,84 +43,45 @@ export default function MermaidERD({ chart }: MermaidERDProps) {
         clusterBkg: bgTertiary,
       }
     });
+
+    const handleClickOutside = (e: MouseEvent) => {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+        setShowExportMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
   useEffect(() => {
     if (svgRef.current && chart) {
       setError(null);
-      // We don't reset scale here to maintain user preference while switching tabs
-      
       const id = `mermaid-erd-${Math.random().toString(36).substr(2, 9)}`;
       
       mermaid.render(id, chart)
         .then(({ svg }) => {
           if (svgRef.current) {
             svgRef.current.innerHTML = svg;
-            
             const svgElement = svgRef.current.querySelector('svg');
             if (svgElement) {
               svgElement.style.maxWidth = '100%';
               svgElement.style.height = 'auto';
               
-              // Get current theme colors
               const style = getComputedStyle(document.documentElement);
               const accentPrimary = style.getPropertyValue('--accent-primary').trim() || '#2563eb';
               const textPrimary = style.getPropertyValue('--text-primary').trim() || '#0f172a';
               const bgSecondary = style.getPropertyValue('--bg-secondary').trim() || '#ffffff';
               const borderPrimary = style.getPropertyValue('--border-primary').trim() || '#e2e8f0';
 
-              // Inject robust CSS directly into SVG to force visibility
               const styleTag = document.createElementNS("http://www.w3.org/2000/svg", "style");
               styleTag.textContent = `
-                /* Table Header Box */
-                .er.entityBox { 
-                  fill: ${accentPrimary} !important; 
-                  stroke: ${accentPrimary} !important;
-                  rx: 10px; ry: 10px;
-                }
-                
-                /* Table Header Text */
-                .er.entityLabel { 
-                  fill: #ffffff !important; 
-                  font-weight: 700 !important; 
-                  font-size: 15px !important;
-                }
-                
-                /* Attribute Rows Background */
-                .er.attributeBoxEven, .er.attributeBoxOdd { 
-                  fill: ${bgSecondary} !important; 
-                  stroke: ${borderPrimary} !important;
-                  stroke-width: 0.5px !important;
-                }
-                
-                /* Attribute Text (The columns) */
-                .er.attributeLabel { 
-                  fill: ${textPrimary} !important; 
-                  font-size: 13px !important;
-                  font-weight: 400 !important;
-                }
-                
-                /* Relationship Lines */
-                .er.relationshipLine { 
-                  stroke: ${accentPrimary} !important; 
-                  stroke-width: 2px !important;
-                  opacity: 0.8;
-                }
-                
-                /* Relationship Labels (the "has" text) */
-                .er.relationshipLabel { 
-                  fill: ${textPrimary} !important; 
-                  font-weight: 600 !important;
-                  font-size: 11px !important;
-                }
-                
-                .er.relationshipLabelRect {
-                  fill: ${bgSecondary} !important;
-                  fill-opacity: 0.9 !important;
-                  rx: 4px;
-                }
-
-                /* Global font override */
+                .er.entityBox { fill: ${accentPrimary} !important; stroke: ${accentPrimary} !important; rx: 10px; ry: 10px; }
+                .er.entityLabel { fill: #ffffff !important; font-weight: 700 !important; font-size: 15px !important; }
+                .er.attributeBoxEven, .er.attributeBoxOdd { fill: ${bgSecondary} !important; stroke: ${borderPrimary} !important; stroke-width: 0.5px !important; }
+                .er.attributeLabel { fill: ${textPrimary} !important; font-size: 13px !important; font-weight: 400 !important; }
+                .er.relationshipLine { stroke: ${accentPrimary} !important; stroke-width: 2px !important; opacity: 0.8; }
+                .er.relationshipLabel { fill: ${textPrimary} !important; font-weight: 600 !important; font-size: 11px !important; }
+                .er.relationshipLabelRect { fill: ${bgSecondary} !important; fill-opacity: 0.9 !important; rx: 4px; }
                 text { font-family: 'Inter', system-ui, sans-serif !important; }
               `;
               svgElement.prepend(styleTag);
@@ -132,24 +95,85 @@ export default function MermaidERD({ chart }: MermaidERDProps) {
     }
   }, [chart]);
 
+  const exportAsImage = async (format: ExportFormat) => {
+    if (!svgRef.current) return;
+    const svgElement = svgRef.current.querySelector('svg');
+    if (!svgElement) return;
+
+    if (format === 'svg') {
+      const svgData = svgRef.current.innerHTML;
+      const blob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'database-erd.svg';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setShowExportMenu(false);
+      return;
+    }
+
+    // PNG and JPEG conversion
+    const svgData = new XMLSerializer().serializeToString(svgElement);
+    // Use Base64 encoding to avoid tainting the canvas in some browsers
+    const svgBase64 = btoa(unescape(encodeURIComponent(svgData)));
+    const svgDataUrl = `data:image/svg+xml;base64,${svgBase64}`;
+    
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    const img = new Image();
+    
+    // Get dimensions
+    const bbox = svgElement.getBBox();
+    const width = bbox.width + 100;
+    const height = bbox.height + 100;
+    
+    const scaleFactor = 2;
+    canvas.width = width * scaleFactor;
+    canvas.height = height * scaleFactor;
+    
+    img.onload = () => {
+      if (!ctx) return;
+      
+      try {
+        // Draw background for JPEG
+        if (format === 'jpg') {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+        
+        ctx.scale(scaleFactor, scaleFactor);
+        ctx.drawImage(img, 50, 50);
+        
+        const imageUrl = canvas.toDataURL(format === 'png' ? 'image/png' : 'image/jpeg', 1.0);
+        const link = document.createElement('a');
+        link.href = imageUrl;
+        link.download = `database-erd.${format}`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setShowExportMenu(false);
+      } catch (err) {
+        console.error("Export error:", err);
+        setError("Could not export as raster image due to browser security restrictions. Please use SVG format instead.");
+        setShowExportMenu(false);
+      }
+    };
+    
+    img.onerror = () => {
+      setError("Failed to process image for export.");
+      setShowExportMenu(false);
+    };
+    
+    img.src = svgDataUrl;
+  };
+
   const handleZoomIn = () => setScale(prev => Math.min(prev + 0.15, 4));
   const handleZoomOut = () => setScale(prev => Math.max(prev - 0.15, 0.2));
   const handleReset = () => {
     setScale(0.8);
     setPosition({ x: 0, y: 0 });
-  };
-
-  const handleDownload = () => {
-    if (!svgRef.current) return;
-    const svgData = svgRef.current.innerHTML;
-    const blob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'database-erd.svg';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
   };
 
   const handleMouseDown = (e: React.MouseEvent) => {
@@ -203,7 +227,7 @@ export default function MermaidERD({ chart }: MermaidERDProps) {
       onMouseUp={handleMouseUp}
       onMouseLeave={handleMouseUp}
     >
-      {/* Premium Controls */}
+      {/* Controls */}
       <div style={{
         position: 'absolute',
         top: '16px',
@@ -223,7 +247,43 @@ export default function MermaidERD({ chart }: MermaidERDProps) {
         <button onClick={handleZoomOut} title="Zoom Out" style={controlBtnStyle}><ZoomOut size={18} /></button>
         <button onClick={handleReset} title="Reset View" style={controlBtnStyle}><RotateCcw size={18} /></button>
         <div style={{ height: '1px', background: 'var(--border-primary)', margin: '4px 6px' }} />
-        <button onClick={handleDownload} title="Export SVG" style={controlBtnStyle}><Download size={18} /></button>
+        
+        {/* Export Dropdown */}
+        <div style={{ position: 'relative' }} ref={exportMenuRef}>
+          <button 
+            onClick={() => setShowExportMenu(!showExportMenu)} 
+            title="Export ERD" 
+            style={{...controlBtnStyle, background: showExportMenu ? 'var(--bg-tertiary)' : 'transparent'}}
+          >
+            <Download size={18} />
+          </button>
+          
+          {showExportMenu && (
+            <div style={{
+              position: 'absolute',
+              right: 'calc(100% + 12px)',
+              top: 0,
+              background: 'var(--bg-secondary)',
+              border: '1px solid var(--border-primary)',
+              borderRadius: 'var(--radius-md)',
+              boxShadow: 'var(--shadow-lg)',
+              minWidth: '140px',
+              overflow: 'hidden',
+              animation: 'fadeInUp 0.2s ease-out'
+            }}>
+              <button onClick={() => exportAsImage('svg')} style={menuItemStyle}>
+                <FileCode size={14} /> SVG (Vector)
+              </button>
+              <button onClick={() => exportAsImage('png')} style={menuItemStyle}>
+                <FileImage size={14} /> PNG Image
+              </button>
+              <button onClick={() => exportAsImage('jpg')} style={menuItemStyle}>
+                <ImageIcon size={14} /> JPG Image
+              </button>
+            </div>
+          )}
+        </div>
+
         <div style={{ padding: '6px 0', fontSize: '10px', color: 'var(--text-muted)', textAlign: 'center', fontWeight: '800', fontFamily: 'monospace' }}>
           {Math.round(scale * 100)}%
         </div>
@@ -305,7 +365,18 @@ const controlBtnStyle: React.CSSProperties = {
   transition: 'all 0.15s'
 };
 
-
-
-
-
+const menuItemStyle: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: '10px',
+  width: '100%',
+  padding: '10px 16px',
+  border: 'none',
+  background: 'transparent',
+  color: 'var(--text-primary)',
+  fontSize: '12px',
+  fontWeight: 500,
+  textAlign: 'left',
+  cursor: 'pointer',
+  transition: 'background 0.2s'
+};
