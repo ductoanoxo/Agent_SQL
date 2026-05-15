@@ -38,6 +38,18 @@ def test_history_endpoint():
     assert response.status_code == 200
 
 
+def test_speech_transcribe_endpoint_exists():
+    response = client.post(
+        "/speech/transcribe",
+        data={"model": "not-a-model"},
+        files={"file": ("speech.webm", b"audio", "audio/webm")},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["success"] is False
+    assert "Unsupported model" in data["error"]
+
+
 def test_ask_validation():
     """Test request validation."""
     response = client.post("/ask", json={})

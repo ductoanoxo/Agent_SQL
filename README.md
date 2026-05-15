@@ -69,6 +69,51 @@ Seminar_Final/
 
 ---
 
+## 🧪 Hướng dẫn Test Connect Data Source
+
+### Khởi động test databases
+
+```bash
+docker compose -f docker-compose.test.yml up -d
+```
+
+### Thông tin kết nối
+
+Mở **http://localhost:3000** → Click **Connect Data Source** → nhập thông tin bên dưới:
+
+| Database | Host | Port | Database Name | Username | Password |
+|---|---|---|---|---|---|
+| **PostgreSQL** | `test-postgres` | `5432` | `shopdb` | `testuser` | `testpass` |
+| **MySQL** | `test-mysql` | `3306` | `shopdb` | `testuser` | `testpass` |
+| **MongoDB** | `test-mongodb` | `27017` | `shopdb` | _(bỏ trống)_ | _(bỏ trống)_ |
+| **Redis** | `test-redis` | `6379` | `0` | _(bỏ trống)_ | _(bỏ trống)_ |
+| **SQLite** | _(bỏ trống)_ | _(bỏ trống)_ | `/data/shopdb.db` | _(bỏ trống)_ | _(bỏ trống)_ |
+
+> **Lưu ý SQLite**: `test-sqlite-init` chỉ chạy 1 lần để tạo file DB rồi tự thoát (`Exited 0`) — đây là **bình thường**, không phải lỗi.
+
+### Dữ liệu test có sẵn
+
+Mỗi database đều có 3 bảng với cùng nội dung:
+- **orders** — 15 đơn hàng (Electronics & Fashion, các thành phố Việt Nam)
+- **products** — 10 sản phẩm kèm giá và tồn kho
+- **customers** — 8 khách hàng
+
+### Gợi ý câu query để test NL2SQL
+
+Sau khi import xong, thử các câu hỏi:
+- *"Tổng doanh thu theo từng category"*
+- *"Top 5 sản phẩm bán chạy nhất"*
+- *"Doanh thu theo thành phố"*
+- *"So sánh doanh thu tháng 1 và tháng 2"*
+
+### Xóa test databases
+
+```bash
+docker compose -f docker-compose.test.yml down -v
+```
+
+---
+
 ## 💡 Tính năng Nổi bật
 
 *   **Multi-Agent Pipeline**: Tách biệt nhiệm vụ giữa việc tạo SQL và thực thi để đảm bảo tính an toàn và chính xác.

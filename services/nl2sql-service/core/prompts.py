@@ -103,6 +103,8 @@ Analyze the user's query and respond in EXACTLY this JSON format (no markdown, n
 
 IMPORTANT:
 - Only select tables that are ACTUALLY needed.
+- Select and return table names EXACTLY as shown in the schema above.
+- Never invent shorter table names or remove suffixes from imported tables.
 - Be precise about join conditions.
 - Consider if aggregation is really needed or if a simple SELECT suffices.
 """
@@ -146,6 +148,8 @@ Generate a PostgreSQL SELECT query and respond in EXACTLY this JSON format (no m
 8. Handle date/time comparisons correctly with PostgreSQL syntax.
 9. Always include column aliases for computed fields (e.g., COUNT(*) AS total_orders).
 10. The explanation should be in plain language that a non-technical user can understand.
+11. Use table and column names EXACTLY as they appear in the schema. For imported tables, keep the full suffix (for example, use imported_customers_ab12cd34, not imported_customers).
+12. Return compact valid JSON. Keep sql_query as a single-line JSON string with escaped characters only.
 """
 
 # ============================================================
@@ -198,8 +202,10 @@ Validate the query and respond in EXACTLY this JSON format (no markdown, no code
 2. REJECT queries with multiple statements (semicolons followed by another statement)
 3. REJECT queries with suspicious patterns: --, /*, xp_, sp_, LOAD_FILE, INTO OUTFILE
 4. VERIFY the query is syntactically valid PostgreSQL
-5. VERIFY the query references only existing tables and columns from the schema
+5. VERIFY the query references only existing tables and columns from the schema (Exception: ALLOW queries to system tables like information_schema or pg_catalog if the user is asking for database metadata, such as listing tables).
 6. If issues are found, provide a corrected version
+7. The corrected SQL must use table names EXACTLY as shown in the schema, including imported table suffixes.
+8. Return compact valid JSON. Keep corrected_sql as a single-line JSON string with escaped characters only.
 """
 
 # ============================================================

@@ -3,7 +3,8 @@
 import json
 import logging
 from core.llm_client import BaseLLMClient
-from core.prompts import SQL_GENERATOR_AGENT_PROMPT, DATABASE_SCHEMA
+from core.prompts import SQL_GENERATOR_AGENT_PROMPT
+from core.schema_cache import get_schema
 from domain.models import ArchitectOutput, GeneratorOutput
 
 logger = logging.getLogger(__name__)
@@ -15,7 +16,7 @@ class SQLGeneratorAgent:
     def __init__(self, llm_client: BaseLLMClient):
         self._llm = llm_client
 
-    def run(self, user_query: str, architect_output: ArchitectOutput) -> GeneratorOutput:
+    def run(self, user_query: str, architect_output: ArchitectOutput, schema: str | None = None) -> GeneratorOutput:
         """Generate SQL query from architect analysis."""
         logger.info(f"[SQLGeneratorAgent] Generating SQL for: '{user_query}'")
 
@@ -32,7 +33,7 @@ class SQLGeneratorAgent:
         }
 
         prompt = SQL_GENERATOR_AGENT_PROMPT.format(
-            schema=DATABASE_SCHEMA,
+            schema=schema or get_schema(),
             user_query=user_query,
             architect_output=json.dumps(architect_dict, indent=2),
         )

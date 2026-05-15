@@ -1,15 +1,20 @@
 """Query service API router."""
 
+import asyncio
+import logging
+import httpx
 from fastapi import APIRouter
 from schemas.query_schemas import QueryExecuteRequest, QueryExecuteResponse, HealthResponse
 from services.query_service import query_service
+from core.active_connection import get_active_connection
+from core.config import get_settings
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 @router.post("/execute", response_model=QueryExecuteResponse)
 async def execute_query(request: QueryExecuteRequest):
-    """Execute a validated SQL SELECT query against the database."""
     result = query_service.execute(request.sql_query)
     return QueryExecuteResponse(
         success=result.success,
@@ -22,9 +27,37 @@ async def execute_query(request: QueryExecuteRequest):
     )
 
 
+@router.get("/schema")
+async def get_schema():
+    """Return schema for the active connection only (used by NL2SQL agents)."""
+    active = await asyncio.to_thread(get_active_connection)
+    if active:
+        db_type = active.get("db_type", "")
+        if db_type == "file":
+            # Imported data source: expose only tables from this upload/import
+            table_names = [
+                t.strip()
+                for t in (active.get("database_name", "") or "").split(",")
+                if t.strip()
+            ]
+            schema = await asyncio.to_thread(query_service.db.get_tables_schema, table_names)
+            return {"schema": schema}
+        elif db_type in {"postgresql", "mysql", "sqlite"}:
+            # External DB: fetch schema from import-service (existing behavior)
+            try:
+                async with httpx.AsyncClient(timeout=15.0) as client:
+                    resp = await client.get(f"{get_settings().IMPORT_SERVICE_URL}/connections/schema")
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        return {"schema": data.get("schema", "")}
+            except Exception as e:
+                logger.warning(f"Failed to fetch schema from import-service: {e}")
+        return {"schema": ""}
+    return {"schema": ""}
+
+
 @router.get("/health", response_model=HealthResponse)
 async def health_check():
-    """Check service and database health."""
     db_ok = query_service.health_check()
     return HealthResponse(
         status="healthy" if db_ok else "degraded",

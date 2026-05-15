@@ -3,7 +3,8 @@
 import json
 import logging
 from core.llm_client import create_llm_client, BaseLLMClient
-from core.prompts import SQL_EXPLAIN_PROMPT, DATABASE_SCHEMA
+from core.prompts import SQL_EXPLAIN_PROMPT
+from core.schema_cache import get_schema
 from services.agents.architect_agent import ArchitectAgent
 from services.agents.sql_generator_agent import SQLGeneratorAgent
 from services.agents.validator_agent import ValidatorAgent
@@ -37,9 +38,16 @@ class NL2SQLService:
         logger.info(f"=== Pipeline Start: '{user_query}' ===")
 
         try:
+            schema = get_schema()
+            if not schema.strip():
+                return PipelineResult(
+                    success=False,
+                    error="No active dataset schema found. Please import or select a data source before asking a question.",
+                    intermediate_steps=steps,
+                )
             # ── Agent 1: Architect ──
             logger.info("── Step 1: Architect Agent ──")
-            architect_output = self._architect.run(user_query)
+            architect_output = self._architect.run(user_query, schema=schema)
             steps.append({
                 "agent": "Architect Agent",
                 "input_summary": f"User query: '{user_query}'",
@@ -55,7 +63,7 @@ class NL2SQLService:
 
             # ── Agent 2: SQL Generator ──
             logger.info("── Step 2: SQL Generator Agent ──")
-            generator_output = self._generator.run(user_query, architect_output)
+            generator_output = self._generator.run(user_query, architect_output, schema=schema)
             steps.append({
                 "agent": "SQL Generator Agent",
                 "input_summary": f"Query + Architect plan for tables: {architect_output.selected_tables}",
@@ -72,6 +80,7 @@ class NL2SQLService:
                 user_query,
                 generator_output.sql_query,
                 generator_output.explanation,
+                schema=schema,
             )
             steps.append({
                 "agent": "Validator Agent",
@@ -123,7 +132,7 @@ class NL2SQLService:
         self._ensure_initialized()
         prompt = SQL_EXPLAIN_PROMPT.format(
             sql_query=sql_query,
-            schema=DATABASE_SCHEMA,
+            schema=get_schema(),
         )
         return self._llm.generate(prompt, temperature=0.3)
 

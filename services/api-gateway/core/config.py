@@ -21,11 +21,14 @@ class Settings(BaseSettings):
 
     NL2SQL_SERVICE_URL: str = "http://localhost:8002"
     QUERY_SERVICE_URL: str = "http://localhost:8001"
+    IMPORT_SERVICE_URL: str = "http://localhost:8003"
     SERVICE_PORT: int = 8000
     SERVICE_HOST: str = "0.0.0.0"
     DEBUG: bool = False
     HISTORY_FILE: str = "query_history.json"
     KAFKA_BOOTSTRAP_SERVERS: str = "kafka:9092"
+    GROQ_API_KEY: str = ""
+    STT_MAX_FILE_MB: int = 25
 
     @property
     def database_url(self) -> str:

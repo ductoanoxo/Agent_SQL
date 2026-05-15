@@ -53,6 +53,12 @@ class BaseLLMClient(ABC):
         try:
             return json.loads(cleaned)
         except json.JSONDecodeError as e:
+            repaired = BaseLLMClient._escape_control_chars_in_strings(cleaned)
+            if repaired != cleaned:
+                try:
+                    return json.loads(repaired)
+                except json.JSONDecodeError:
+                    pass
             logger.error(f"Failed to parse JSON from LLM output: {e}")
             logger.error(f"Raw output: {text[:500]}")
             # Attempt to find JSON in the response
@@ -60,10 +66,42 @@ class BaseLLMClient(ABC):
             end = cleaned.rfind("}") + 1
             if start != -1 and end > start:
                 try:
-                    return json.loads(cleaned[start:end])
+                    candidate = cleaned[start:end]
+                    return json.loads(BaseLLMClient._escape_control_chars_in_strings(candidate))
                 except json.JSONDecodeError:
                     pass
             raise ValueError(f"Could not parse JSON from LLM response: {text[:200]}")
+
+    @staticmethod
+    def _escape_control_chars_in_strings(text: str) -> str:
+        """Escape literal newlines/tabs inside JSON strings from loose LLM output."""
+        out = []
+        in_string = False
+        escaped = False
+        for ch in text:
+            if in_string:
+                if escaped:
+                    out.append(ch)
+                    escaped = False
+                elif ch == "\\":
+                    out.append(ch)
+                    escaped = True
+                elif ch == '"':
+                    out.append(ch)
+                    in_string = False
+                elif ch == "\n":
+                    out.append("\\n")
+                elif ch == "\r":
+                    out.append("\\r")
+                elif ch == "\t":
+                    out.append("\\t")
+                else:
+                    out.append(ch)
+            else:
+                out.append(ch)
+                if ch == '"':
+                    in_string = True
+        return "".join(out)
 
 
 class GeminiClient(BaseLLMClient):
@@ -213,7 +251,10 @@ class CoordinatorClient(BaseLLMClient):
                         headers = {"Content-Type": "application/json"}
                         data = {
                             "contents": [{"parts": [{"text": prompt}]}],
-                            "generationConfig": {"temperature": temperature}
+                            "generationConfig": {
+                                "temperature": temperature,
+                                "response_mime_type": "application/json",
+                            }
                         }
                         
                         logger.info(f"Attempting Gemini request: model={model}, key_index={k_idx}")
@@ -326,9 +367,17 @@ class CoordinatorClient(BaseLLMClient):
             
             kwargs = {
                 "model": model_name,
-                "messages": [{"role": "user", "content": prompt}],
+                "messages": [
+                    {
+                        "role": "system",
+                        "content": "Return only one valid compact JSON object. Do not use markdown.",
+                    },
+                    {"role": "user", "content": prompt},
+                ],
                 "temperature": temperature
             }
+            if provider_name in {"openai", "openrouter"}:
+                kwargs["response_format"] = {"type": "json_object"}
             if extra_headers:
                 kwargs["extra_headers"] = extra_headers
 
@@ -397,4 +446,3 @@ def create_llm_client() -> BaseLLMClient:
         return CoordinatorClient()
     else:
         raise ValueError(f"Unsupported LLM provider: {settings.LLM_PROVIDER}")
-
