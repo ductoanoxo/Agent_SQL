@@ -100,6 +100,13 @@ export default function MermaidERD({ chart }: MermaidERDProps) {
     const svgElement = svgRef.current.querySelector('svg');
     if (!svgElement) return;
 
+    // Get the actual content size from viewBox or BBox
+    const viewBox = svgElement.viewBox.baseVal;
+    const width = viewBox.width > 0 ? viewBox.width : svgElement.getBBox().width;
+    const height = viewBox.height > 0 ? viewBox.height : svgElement.getBBox().height;
+    const xOffset = viewBox.x || 0;
+    const yOffset = viewBox.y || 0;
+
     if (format === 'svg') {
       const svgData = svgRef.current.innerHTML;
       const blob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
@@ -114,9 +121,12 @@ export default function MermaidERD({ chart }: MermaidERDProps) {
       return;
     }
 
-    // PNG and JPEG conversion
-    const svgData = new XMLSerializer().serializeToString(svgElement);
-    // Use Base64 encoding to avoid tainting the canvas in some browsers
+    // Clone and prepare SVG for rasterization
+    const clonedSvg = svgElement.cloneNode(true) as SVGSVGElement;
+    clonedSvg.setAttribute('width', width.toString());
+    clonedSvg.setAttribute('height', height.toString());
+    
+    const svgData = new XMLSerializer().serializeToString(clonedSvg);
     const svgBase64 = btoa(unescape(encodeURIComponent(svgData)));
     const svgDataUrl = `data:image/svg+xml;base64,${svgBase64}`;
     
@@ -124,29 +134,29 @@ export default function MermaidERD({ chart }: MermaidERDProps) {
     const ctx = canvas.getContext('2d');
     const img = new Image();
     
-    // Get dimensions
-    const bbox = svgElement.getBBox();
-    const width = bbox.width + 100;
-    const height = bbox.height + 100;
-    
-    const scaleFactor = 2;
-    canvas.width = width * scaleFactor;
-    canvas.height = height * scaleFactor;
+    // Set high quality scale (3x)
+    const scaleFactor = 3;
+    const padding = 40;
+    canvas.width = (width + padding * 2) * scaleFactor;
+    canvas.height = (height + padding * 2) * scaleFactor;
     
     img.onload = () => {
       if (!ctx) return;
       
       try {
-        // Draw background for JPEG
+        // Fill background
+        ctx.fillStyle = format === 'jpg' ? '#ffffff' : 'transparent';
         if (format === 'jpg') {
-          ctx.fillStyle = '#ffffff';
           ctx.fillRect(0, 0, canvas.width, canvas.height);
+        } else {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
         }
         
         ctx.scale(scaleFactor, scaleFactor);
-        ctx.drawImage(img, 50, 50);
+        // Draw with padding and compensate for viewBox offset
+        ctx.drawImage(img, padding - xOffset, padding - yOffset);
         
-        const imageUrl = canvas.toDataURL(format === 'png' ? 'image/png' : 'image/jpeg', 1.0);
+        const imageUrl = canvas.toDataURL(format === 'png' ? 'image/png' : 'image/jpeg', 0.95);
         const link = document.createElement('a');
         link.href = imageUrl;
         link.download = `database-erd.${format}`;
@@ -156,14 +166,9 @@ export default function MermaidERD({ chart }: MermaidERDProps) {
         setShowExportMenu(false);
       } catch (err) {
         console.error("Export error:", err);
-        setError("Could not export as raster image due to browser security restrictions. Please use SVG format instead.");
+        setError("Could not export image. Please try SVG format.");
         setShowExportMenu(false);
       }
-    };
-    
-    img.onerror = () => {
-      setError("Failed to process image for export.");
-      setShowExportMenu(false);
     };
     
     img.src = svgDataUrl;
