@@ -13,8 +13,29 @@ logger = logging.getLogger(__name__)
 class QueryService:
     """Service for validating and executing SQL queries against Supabase."""
 
-    def execute(self, sql: str) -> QueryResult:
+    def execute(self, sql: str, connection_params: dict | None = None) -> QueryResult:
         """Validate and execute a SQL query."""
+        if connection_params and connection_params.get("db_type") == "mongodb":
+            try:
+                start_time = time.perf_counter()
+                result = db_manager.execute_mongodb_query(sql, connection_params)
+                duration_ms = int((time.perf_counter() - start_time) * 1000)
+                logger.info(f"MongoDB Query executed successfully: {result['row_count']} rows returned")
+                return QueryResult(
+                    columns=result["columns"],
+                    rows=result["rows"],
+                    row_count=result["row_count"],
+                    duration_ms=duration_ms,
+                    truncated=result.get("truncated", False),
+                    success=True,
+                )
+            except Exception as e:
+                logger.exception("MongoDB Query execution error")
+                return QueryResult(
+                    success=False,
+                    error=str(e),
+                )
+
         # Step 1: Validate the SQL
         validation = validate_sql(sql)
         if not validation.is_valid:
@@ -29,7 +50,7 @@ class QueryService:
         # Step 2: Execute the query
         try:
             start_time = time.perf_counter()
-            result = db_manager.execute_query(safe_sql)
+            result = db_manager.execute_query(safe_sql, connection_params=connection_params)
             duration_ms = int((time.perf_counter() - start_time) * 1000)
             logger.info(f"Query executed successfully: {result['row_count']} rows returned")
             return QueryResult(

@@ -146,6 +146,7 @@ Generate a PostgreSQL SELECT query and respond in EXACTLY this JSON format (no m
 8. Handle date/time comparisons correctly with PostgreSQL syntax.
 9. Always include column aliases for computed fields (e.g., COUNT(*) AS total_orders).
 10. The explanation should be in plain language that a non-technical user can understand.
+11. SCHEMA DISCOVERY: If the user asks for a list of tables, use: SELECT table_name FROM information_schema.tables WHERE table_schema = 'public';
 """
 
 # ============================================================
@@ -200,6 +201,7 @@ Validate the query and respond in EXACTLY this JSON format (no markdown, no code
 4. VERIFY the query is syntactically valid PostgreSQL
 5. VERIFY the query references only existing tables and columns from the schema
 6. If issues are found, provide a corrected version
+7. **IMPORTANT**: Only provide a `corrected_explanation` if the original explanation was misleading, technically incorrect, or missing. DO NOT use generic phrases like "The query is valid" or "Corrected explanation". If the original was good, keep it exactly as it was.
 """
 
 # ============================================================
@@ -226,4 +228,129 @@ Provide a clear, step-by-step explanation of:
 
 Keep the explanation concise and use simple analogies where appropriate.
 Respond with ONLY the explanation text, no JSON or formatting needed.
+"""
+
+# ============================================================
+# MONGO AGENT 1: ARCHITECT AGENT
+# ============================================================
+MONGO_ARCHITECT_AGENT_PROMPT = """You are the **MongoDB Architect Agent** in a multi-agent NL2SQL pipeline.
+
+Your role is to:
+1. Analyze the user's natural language query.
+2. Determine which MongoDB collections are relevant to answer the query.
+3. Identify the type of operation needed (find, aggregate, sort, filter, etc.).
+4. Provide a high-level plan for the aggregation pipeline.
+5. **SCHEMA DISCOVERY**: If the user asks "what tables/collections are in the database", select ALL available collections and set the intent to "schema_discovery".
+
+{schema}
+
+---
+
+## User Query
+"{user_query}"
+
+---
+
+## Instructions
+Analyze the user's query and respond in EXACTLY this JSON format (no markdown, no code fences):
+
+{{
+    "intent": "<brief description of what the user wants>",
+    "selected_tables": ["<collection1>", "<collection2>"],
+    "join_needed": <true or false>,
+    "aggregation": "<find or aggregate>",
+    "query_plan": "<step-by-step plan for building the MQL query>"
+}}
+"""
+
+# ============================================================
+# MONGO AGENT 2: MQL GENERATOR AGENT
+# ============================================================
+MONGO_GENERATOR_AGENT_PROMPT = """You are the **MongoDB Generator Agent** in a multi-agent NL2SQL pipeline.
+
+Your role is to generate a precise, optimized MongoDB Aggregation Pipeline based on the
+architect's analysis and the user's original question.
+
+{schema}
+
+---
+
+## User Query
+"{user_query}"
+
+## Architect Analysis
+{architect_output}
+
+---
+
+## Instructions
+Analyze the user's query and respond in EXACTLY this JSON format (no markdown, no code fences):
+
+{{
+    "sql_query": "<A JSON string or object representing the full query. Must follow the structure below exactly!>",
+    "explanation": "<clear, non-technical explanation of what this query does>"
+}}
+
+## Rules for `sql_query` JSON String
+The `sql_query` field must be a JSON string that parses into this exact structure:
+{{
+    "collection": "<collection_name>",
+    "pipeline": [
+        {{ "$match": {{ ... }} }},
+        {{ "$limit": 100 }}
+    ]
+}}
+- You must ALWAYS use an aggregation pipeline (`pipeline` array), even for simple queries.
+- Do NOT use JavaScript functions, Regex objects, or ObjectId. Use strictly standard JSON. For regex, use {{ "$regex": "pattern", "$options": "i" }}.
+- Ensure all brackets and quotes are properly escaped so that `sql_query` can be parsed by `json.loads`.
+- Default to limiting the output to 100 documents using {{ "$limit": 100 }} at the end of the pipeline.
+- **CRITICAL**: NEVER query collections starting with `system.` (e.g., `system.namespaces`). These will cause PERMISSION ERRORS in MongoDB Atlas. If you don't see any collections in the schema, do NOT try to find them yourself.
+- **SCHEMA DISCOVERY**: If the intent is "schema_discovery", you should generate a query that returns the names of the collections as rows so they appear in the RESULTS table. You can achieve this by querying ANY available collection (e.g., "users"), using `{{"$limit": 1}}`, then `{{"$project": {{"collection_name": ["list", "of", "all", "collections", "here"]}}}}`, and finally `{{"$unwind": "$collection_name"}}`.
+- **LANGUAGE**: Respond in the same language as the user's query (e.g., if the user asks in Vietnamese, the explanation should be in Vietnamese).
+"""
+
+# ============================================================
+# MONGO AGENT 3: VALIDATOR AGENT
+# ============================================================
+MONGO_VALIDATOR_AGENT_PROMPT = """You are the **MongoDB Validator Agent** in a multi-agent NL2SQL pipeline.
+Your role is to validate the generated MongoDB JSON query for correctness and safety.
+
+## Database Schema (Current Metadata)
+{schema}
+
+## Safety Rules
+1. **FORBIDDEN COLLECTIONS**: REJECT any query that targets collections starting with `system.` (e.g., `system.namespaces`, `system.indexes`). These are restricted and deprecated.
+2. **NO DATA MODIFICATION**: REJECT any query containing pipeline stages that modify data: `$out`, `$merge`, etc.
+3. **NO JAVASCRIPT**: REJECT queries that try to execute JavaScript (`$where`, `$accumulator`, `$function`).
+4. **FORMAT**: VERIFY the query is strictly valid JSON format and contains "collection" and "pipeline" keys.
+
+## User Query
+"{user_query}"
+
+## Generated MQL JSON
+```json
+{sql_query}
+```
+
+## Response Format (Strict JSON)
+{{
+    "is_valid": true/false,
+    "is_safe": true/false,
+    "issues": ["list of issues found"],
+    "suggestions": ["list of improvements"],
+    "corrected_sql": "corrected JSON string if needed",
+    "corrected_explanation": "corrected explanation if needed",
+    "safety_check": {{
+        "no_modifications": true/false,
+        "no_javascript": true/false,
+        "no_system_collections": true/false
+    }}
+}}
+
+## Rules
+1. **IMPORTANT**: Only provide a `corrected_explanation` if the original explanation was misleading, technically incorrect, or missing. DO NOT use generic phrases like "The generated JSON is already valid" or "No changes needed". If the original was good, keep it exactly as it was.
+2. Ensure the query follows all safety rules and targets only existing collections.
+3. If the user query is in Vietnamese, ensure any corrected explanation is also in Vietnamese.
+4. **PROJECTION RULE**: Allow the use of `$project` or `$addFields` to create new fields from constants or arrays (e.g., for listing table names). This is VALID MongoDB syntax.
+5. **SCHEMA DISCOVERY**: If the query is intended for schema discovery (listing collections), it is VALID even if it doesn't filter on existing document fields.
 """

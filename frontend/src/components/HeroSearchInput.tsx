@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useState, FormEvent } from 'react';
+import ConnectionSwitcher from './ConnectionSwitcher';
+
 
 interface HeroSearchInputProps {
   onSubmit: (query: string) => void;
@@ -55,9 +57,11 @@ export default function HeroSearchInput({ onSubmit, isLoading = false, onConnect
       {/* Bottom row: actions & counter */}
       <div className="hero-search-bottom">
         <div className="hero-search-actions">
+          <ConnectionSwitcher />
           <button type="button" className="hero-action-btn" onClick={onConnectClick}>
             Connect Data
           </button>
+
           <button type="button" className="hero-action-btn">
             Attach
           </button>

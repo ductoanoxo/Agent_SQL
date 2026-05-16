@@ -13,13 +13,15 @@ class ArchitectAgent:
 
     def __init__(self, llm_client: BaseLLMClient):
         self._llm = llm_client
+        self.prompt_template = ARCHITECT_AGENT_PROMPT
+        self.schema = DATABASE_SCHEMA
 
     def run(self, user_query: str) -> ArchitectOutput:
         """Analyze the user query and return architecture plan."""
         logger.info(f"[ArchitectAgent] Analyzing: '{user_query}'")
 
-        prompt = ARCHITECT_AGENT_PROMPT.format(
-            schema=DATABASE_SCHEMA,
+        prompt = self.prompt_template.format(
+            schema=self.schema,
             user_query=user_query,
         )
 

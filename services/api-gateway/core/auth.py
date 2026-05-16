@@ -21,7 +21,9 @@ def get_user_id(authorization: str | None = Header(default=None)) -> str:
         return settings.AUTH_FALLBACK_USER_ID
 
     if not _jwks_client:
-        raise HTTPException(status_code=500, detail="Auth is not configured")
+        if settings.AUTH_REQUIRED:
+            raise HTTPException(status_code=500, detail="Auth is not configured")
+        return settings.AUTH_FALLBACK_USER_ID
 
     token = authorization.split(" ", 1)[1]
     try:
@@ -29,16 +31,20 @@ def get_user_id(authorization: str | None = Header(default=None)) -> str:
         payload = jwt.decode(
             token,
             signing_key,
-            algorithms=["RS256"],
+            algorithms=["RS256", "ES256"],
             audience=settings.SUPABASE_JWT_AUDIENCE,
             issuer=settings.SUPABASE_JWT_ISSUER,
         )
-    except jwt.PyJWTError as e:
+        
+        user_id = payload.get("sub")
+        if not user_id:
+            if settings.AUTH_REQUIRED:
+                raise HTTPException(status_code=401, detail="Invalid token payload: missing sub")
+            return settings.AUTH_FALLBACK_USER_ID
+            
+        return user_id
+    except Exception as e:
         logger.warning(f"JWT verification failed: {e}")
-        raise HTTPException(status_code=401, detail="Invalid token")
-
-    user_id = payload.get("sub")
-    if not user_id:
-        raise HTTPException(status_code=401, detail="Invalid token payload")
-
-    return user_id
+        if settings.AUTH_REQUIRED:
+            raise HTTPException(status_code=401, detail=f"Invalid token: {e}")
+        return settings.AUTH_FALLBACK_USER_ID

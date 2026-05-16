@@ -51,19 +51,24 @@ class BaseLLMClient(ABC):
         cleaned = cleaned.strip()
 
         try:
-            return json.loads(cleaned)
+            return json.loads(cleaned, strict=False)
         except json.JSONDecodeError as e:
             logger.error(f"Failed to parse JSON from LLM output: {e}")
-            logger.error(f"Raw output: {text[:500]}")
+            logger.error(f"Raw output (full): {text}")
+            
             # Attempt to find JSON in the response
             start = cleaned.find("{")
             end = cleaned.rfind("}") + 1
             if start != -1 and end > start:
                 try:
-                    return json.loads(cleaned[start:end])
+                    return json.loads(cleaned[start:end], strict=False)
                 except json.JSONDecodeError:
-                    pass
-            raise ValueError(f"Could not parse JSON from LLM response: {text[:200]}")
+                    # Try to fix truncated JSON by adding a closing brace
+                    try:
+                        return json.loads(cleaned[start:] + '"}', strict=False)
+                    except:
+                        pass
+            raise ValueError(f"Could not parse JSON from LLM response (check logs for full output). Error: {e}")
 
 
 class GeminiClient(BaseLLMClient):
@@ -84,6 +89,7 @@ class GeminiClient(BaseLLMClient):
             prompt,
             generation_config=genai.types.GenerationConfig(
                 temperature=temperature,
+                max_output_tokens=2048,
             ),
         )
         return response.text
@@ -213,7 +219,10 @@ class CoordinatorClient(BaseLLMClient):
                         headers = {"Content-Type": "application/json"}
                         data = {
                             "contents": [{"parts": [{"text": prompt}]}],
-                            "generationConfig": {"temperature": temperature}
+                            "generationConfig": {
+                                "temperature": temperature,
+                                "maxOutputTokens": 2048
+                            }
                         }
                         
                         logger.info(f"Attempting Gemini request: model={model}, key_index={k_idx}")

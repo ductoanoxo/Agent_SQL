@@ -7,7 +7,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from core.config import get_settings
 from core.kafka_producer import start_producer, stop_producer
 from core.kafka_consumer import start_consumer, stop_consumer
-from routers.gateway_router import router
+from routers.gateway_router import router as gateway_router
+from routers.connection_router import router as connection_router
 
 logging.basicConfig(
     level=logging.INFO,
@@ -41,7 +42,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(router, tags=["Gateway"])
+app.include_router(gateway_router, tags=["Gateway"])
+app.include_router(connection_router, prefix="/connections", tags=["Connections"])
 
 
 @app.get("/")

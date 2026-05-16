@@ -55,6 +55,7 @@ class Settings(BaseSettings):
     SERVICE_HOST: str = "0.0.0.0"
     DEBUG: bool = False
     KAFKA_BOOTSTRAP_SERVERS: str = "kafka:9092"
+    QUERY_SERVICE_URL: str = "http://query-service:8000"
 
     class Config:
         env_file = ".env"

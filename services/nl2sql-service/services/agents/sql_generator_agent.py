@@ -14,6 +14,8 @@ class SQLGeneratorAgent:
 
     def __init__(self, llm_client: BaseLLMClient):
         self._llm = llm_client
+        self.prompt_template = SQL_GENERATOR_AGENT_PROMPT
+        self.schema = DATABASE_SCHEMA
 
     def run(self, user_query: str, architect_output: ArchitectOutput) -> GeneratorOutput:
         """Generate SQL query from architect analysis."""
@@ -31,16 +33,22 @@ class SQLGeneratorAgent:
             "query_plan": architect_output.query_plan,
         }
 
-        prompt = SQL_GENERATOR_AGENT_PROMPT.format(
-            schema=DATABASE_SCHEMA,
+        prompt = self.prompt_template.format(
+            schema=self.schema,
             user_query=user_query,
             architect_output=json.dumps(architect_dict, indent=2),
         )
 
         try:
             result = self._llm.generate_json(prompt, temperature=0.1)
+            sql_query = result.get("sql_query", "")
+            
+            # If LLM returned the query as a dict instead of a string, convert to JSON string
+            if isinstance(sql_query, (dict, list)):
+                sql_query = json.dumps(sql_query)
+            
             output = GeneratorOutput(
-                sql_query=result.get("sql_query", ""),
+                sql_query=sql_query,
                 explanation=result.get("explanation", ""),
             )
             logger.info(f"[SQLGeneratorAgent] Generated SQL: {output.sql_query[:100]}...")

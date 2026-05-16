@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     SUPABASE_JWT_ISSUER: str = ""
     SUPABASE_JWT_AUDIENCE: str = "authenticated"
     AUTH_REQUIRED: bool = False
-    AUTH_FALLBACK_USER_ID: str = "public"
+    AUTH_FALLBACK_USER_ID: str = "00000000-0000-0000-0000-000000000000"
 
     NL2SQL_SERVICE_URL: str = "http://localhost:8002"
     QUERY_SERVICE_URL: str = "http://localhost:8001"
@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     DEBUG: bool = False
     HISTORY_FILE: str = "query_history.json"
     KAFKA_BOOTSTRAP_SERVERS: str = "kafka:9092"
+    ENCRYPTION_KEY: str = ""
 
     @property
     def database_url(self) -> str:

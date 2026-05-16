@@ -32,6 +32,8 @@ export const metadata: Metadata = {
     'Convert natural language questions into SQL queries, execute them on PostgreSQL, and visualize results with interactive charts.',
 };
 
+import { ToastProvider } from '@/context/ToastContext';
+
 export default function RootLayout({
   children,
 }: {
@@ -40,7 +42,9 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <body className={`${schibsted.variable} ${inter.variable} ${notoSans.variable} ${fustat.variable}`}>
-        {children}
+        <ToastProvider>
+          {children}
+        </ToastProvider>
       </body>
     </html>
   );

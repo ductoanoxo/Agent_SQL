@@ -12,9 +12,12 @@ import DataTable from '@/components/DataTable';
 import ChartVisualization from '@/components/ChartVisualization';
 import LoadingSkeleton from '@/components/LoadingSkeleton';
 import DashboardPanel from '@/components/DashboardPanel';
+import DataImport from '@/components/DataImport';
 import { askQuestion, runManualQuery, createDashboard, listDashboards, updateDashboard, refreshDashboard } from '@/lib/api';
 import { AskResponse, Dashboard, DashboardWidget, WidgetRefreshResult } from '@/types';
 import { createClient } from '@/lib/supabase';
+import { useToast } from '@/context/ToastContext';
+
 
 type AppState = 'idle' | 'loading' | 'success' | 'error';
 
@@ -34,6 +37,8 @@ function formatColumnList(columns: string[], max: number = 6): string {
 export default function HomePage() {
   const router = useRouter();
   const supabase = createClient();
+  const { showToast } = useToast();
+
   const [user, setUser] = useState<any>(null);
   const [authReady, setAuthReady] = useState(false);
   const [state, setState] = useState<AppState>('idle');
@@ -52,6 +57,7 @@ export default function HomePage() {
   const [apiOnline, setApiOnline] = useState<boolean | null>(null);
   const [lastQuestion, setLastQuestion] = useState<string>('');
   const [showImport, setShowImport] = useState<boolean>(false);
+  const [editingConnection, setEditingConnection] = useState<any>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
 
   // Check API health on mount
@@ -83,6 +89,24 @@ export default function HomePage() {
 
     return () => subscription.unsubscribe();
   }, [supabase]);
+
+  useEffect(() => {
+    const handleOpenImport = () => {
+      setEditingConnection(null);
+      setShowImport(true);
+    };
+    const handleEditConnection = (e: any) => {
+      setEditingConnection(e.detail);
+      setShowImport(true);
+    };
+
+    window.addEventListener('open-data-import', handleOpenImport);
+    window.addEventListener('edit-connection', handleEditConnection);
+    return () => {
+      window.removeEventListener('open-data-import', handleOpenImport);
+      window.removeEventListener('edit-connection', handleEditConnection);
+    };
+  }, []);
 
   useEffect(() => {
     const loadDashboards = async () => {
@@ -196,9 +220,12 @@ export default function HomePage() {
         setState('error');
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to connect to the API');
+      const msg = err instanceof Error ? err.message : 'Failed to connect to the API';
+      setError(msg);
+      showToast(msg, 'error');
       setState('error');
     }
+
   }, [authReady, handleAutoSaveToDashboard, router, supabase.auth, user]);
 
   const handleManualRun = useCallback(async (sql: string) => {
@@ -389,11 +416,13 @@ export default function HomePage() {
     const widgets = [...(dashboard?.widgets || []), widget];
     const saved = await persistDashboard(widgets);
     if (saved) {
+      showToast('Dashboard widget saved!', 'success');
       const dataToStore = manualResult?.success ? manualResult : result;
       if (dataToStore?.success) {
         setWidgetData((prev) => ({ ...prev, [widget.id]: dataToStore }));
       }
     }
+
   }, [buildWidget, dashboard, lastQuestion, manualResult, manualSql, persistDashboard, result]);
 
   const activeResult = manualResult || result;
@@ -412,7 +441,13 @@ export default function HomePage() {
       <div className="hero-content-wrapper">
         <NavBar />
 
-        {showImport && <DataImport onClose={() => setShowImport(false)} />}
+        {showImport && (
+          <DataImport 
+            key={editingConnection?.id || 'new'}
+            onClose={() => setShowImport(false)} 
+            initialConnection={editingConnection} 
+          />
+        )}
         <div className="hero-main-content">
           <div className="hero-badge">
             <span className="hero-badge-dark">

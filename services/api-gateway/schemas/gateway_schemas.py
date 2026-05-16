@@ -1,10 +1,11 @@
 """API Gateway Pydantic schemas."""
 
 from pydantic import BaseModel, Field
-
+from typing import Optional
 
 class AskRequest(BaseModel):
     question: str = Field(..., description="Natural language question about the data")
+    connection_id: Optional[str] = Field(default=None, description="ID of the database connection to use")
 
 
 class AskResponse(BaseModel):
@@ -18,6 +19,7 @@ class AskResponse(BaseModel):
 
 class ExplainRequest(BaseModel):
     sql_query: str = Field(..., description="SQL query to explain")
+    connection_id: Optional[str] = Field(default=None, description="ID of the database connection to use")
 
 
 class ExplainResponse(BaseModel):
@@ -30,6 +32,7 @@ class ManualQueryRequest(BaseModel):
     sql_query: str = Field(..., description="SQL query edited by the user")
     question: str | None = Field(default=None, description="Original natural language question")
     sql_original: str | None = Field(default=None, description="Original AI-generated SQL")
+    connection_id: Optional[str] = Field(default=None, description="ID of the database connection to use")
 
 
 class HistoryEntry(BaseModel):

@@ -3,8 +3,17 @@
 from pydantic import BaseModel, Field
 
 
+class SchemaRequest(BaseModel):
+    connection_params: dict | None = Field(default=None, description="Optional target database credentials")
+
+class SchemaResponse(BaseModel):
+    success: bool
+    schema_text: str | None = None
+    error: str | None = None
+
 class QueryExecuteRequest(BaseModel):
     sql_query: str = Field(..., description="The SQL SELECT query to execute")
+    connection_params: dict | None = Field(default=None, description="Optional target database credentials")
 
 
 class QueryExecuteResponse(BaseModel):
