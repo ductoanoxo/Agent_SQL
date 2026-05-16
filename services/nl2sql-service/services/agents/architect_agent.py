@@ -2,7 +2,8 @@
 
 import logging
 from core.llm_client import BaseLLMClient
-from core.prompts import ARCHITECT_AGENT_PROMPT, DATABASE_SCHEMA
+from core.prompts import ARCHITECT_AGENT_PROMPT
+from core.schema_cache import get_schema
 from domain.models import ArchitectOutput
 
 logger = logging.getLogger(__name__)
@@ -14,12 +15,12 @@ class ArchitectAgent:
     def __init__(self, llm_client: BaseLLMClient):
         self._llm = llm_client
 
-    def run(self, user_query: str) -> ArchitectOutput:
+    def run(self, user_query: str, schema: str | None = None) -> ArchitectOutput:
         """Analyze the user query and return architecture plan."""
         logger.info(f"[ArchitectAgent] Analyzing: '{user_query}'")
 
         prompt = ARCHITECT_AGENT_PROMPT.format(
-            schema=DATABASE_SCHEMA,
+            schema=schema or get_schema(),
             user_query=user_query,
         )
 

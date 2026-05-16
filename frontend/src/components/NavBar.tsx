@@ -3,7 +3,8 @@
 import React, { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase';
 import { useRouter } from 'next/navigation';
-import { LogOut, User } from 'lucide-react';
+import Link from 'next/link';
+import { LogOut, User, Layers, Zap, Sparkles } from 'lucide-react';
 
 interface NavBarProps {
   onConnectClick?: () => void;
@@ -29,8 +30,9 @@ export default function NavBar({ onConnectClick }: NavBarProps) {
   }, [supabase.auth]);
 
   const handleLogout = async () => {
+    localStorage.removeItem('activeConnection');
     await supabase.auth.signOut();
-    router.push('/');
+    router.push('/login');
     router.refresh();
   };
 
@@ -38,9 +40,25 @@ export default function NavBar({ onConnectClick }: NavBarProps) {
     <nav className="hero-nav">
       <div className="hero-nav-container">
         {/* Logo */}
-        <div className="hero-logo" style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }} onClick={() => router.push('/')}>
-          Data Bridge
-        </div>
+        <Link href="/" className="hero-logo" style={{ textDecoration: 'none' }}>
+          <div className="logo-icon-wrapper">
+            <Layers size={22} strokeWidth={2.5} />
+            <Zap 
+              size={14} 
+              fill="currentColor" 
+              style={{ 
+                position: 'absolute', 
+                bottom: '-2px', 
+                right: '-2px', 
+                color: '#ec4899' 
+              }} 
+            />
+            <Sparkles className="logo-sparkle" size={12} style={{ top: '-4px', right: '-4px' }} />
+          </div>
+          <span className="shimmer-text">
+            Data Bridge
+          </span>
+        </Link>
 
         {/* Menu Items */}
         <ul className="hero-menu">
@@ -63,7 +81,7 @@ export default function NavBar({ onConnectClick }: NavBarProps) {
                 <User size={18} />
                 <span style={{ fontSize: '14px', fontWeight: 500 }}>{user.email}</span>
               </div>
-              <button onClick={handleLogout} className="hero-btn-login" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <button onClick={handleLogout} className="hero-btn-login">
                 <LogOut size={16} />
                 Log Out
               </button>

@@ -78,3 +78,15 @@ export interface DashboardRefreshResponse {
   results: WidgetRefreshResult[];
   error?: string | null;
 }
+
+export type SpeechModel = 'base' | 'small' | 'whisper-large-v3' | 'whisper-large-v3-turbo';
+
+export interface TranscriptionResponse {
+  success: boolean;
+  text: string;
+  provider: string;
+  model: SpeechModel | string;
+  language?: string | null;
+  duration?: number | null;
+  error?: string | null;
+}

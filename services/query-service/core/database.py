@@ -84,6 +84,94 @@ class DatabaseManager:
             logger.error(f"Connection test failed: {e}")
             return False
 
+    def get_full_schema(self) -> str:
+        """Build a markdown schema string from information_schema including imported tables."""
+        sql = """
+            SELECT t.table_name, c.column_name, c.data_type
+            FROM information_schema.tables t
+            JOIN information_schema.columns c
+                ON t.table_name = c.table_name AND t.table_schema = c.table_schema
+            WHERE t.table_schema = 'public'
+                AND t.table_type = 'BASE TABLE'
+                AND t.table_name NOT IN ('import_registry')
+            ORDER BY t.table_name, c.ordinal_position
+        """
+        conn = None
+        try:
+            conn = psycopg2.connect(self._settings.database_url)
+            with conn.cursor() as cur:
+                cur.execute(sql)
+                rows = cur.fetchall()
+        except Exception as e:
+            logger.error(f"get_full_schema failed: {e}")
+            return ""
+        finally:
+            if conn:
+                conn.close()
+
+        tables: dict[str, list] = {}
+        for table_name, col_name, col_type in rows:
+            tables.setdefault(table_name, []).append((col_name, col_type))
+
+        lines = ["## Database Schema (PostgreSQL / Supabase)\n"]
+        for table_name, cols in tables.items():
+            lines.append(f"\n### Table: {table_name}")
+            lines.append("| Column | Type |")
+            lines.append("|--------|------|")
+            for col_name, col_type in cols:
+                lines.append(f"| {col_name} | {col_type} |")
+
+        return "\n".join(lines)
+
+    def get_table_schema(self, table_name: str) -> str:
+        """Return a markdown schema string for a single table (used for file data sources)."""
+        return self.get_tables_schema([table_name])
+
+    def get_tables_schema(self, table_names: list[str]) -> str:
+        """Return a markdown schema string for the selected imported tables only."""
+        table_names = [t for t in table_names if t]
+        if not table_names:
+            return ""
+        sql = """
+            SELECT t.table_name, c.column_name, c.data_type
+            FROM information_schema.tables t
+            JOIN information_schema.columns c
+                ON t.table_name = c.table_name AND t.table_schema = c.table_schema
+            WHERE t.table_schema = 'public'
+                AND t.table_type = 'BASE TABLE'
+                AND t.table_name = ANY(%s)
+            ORDER BY t.table_name, c.ordinal_position
+        """
+        conn = None
+        try:
+            conn = psycopg2.connect(self._settings.database_url)
+            with conn.cursor() as cur:
+                cur.execute(sql, (table_names,))
+                rows = cur.fetchall()
+        except Exception as e:
+            logger.error(f"get_tables_schema failed: {e}")
+            return ""
+        finally:
+            if conn:
+                conn.close()
+
+        if not rows:
+            return ""
+
+        tables: dict[str, list] = {}
+        for table_name, col_name, col_type in rows:
+            tables.setdefault(table_name, []).append((col_name, col_type))
+
+        lines = ["## Database Schema (active imported dataset)\n"]
+        for table_name, cols in tables.items():
+            lines.append(f"\n### Table: {table_name}")
+            lines.append("| Column | Type |")
+            lines.append("|--------|------|")
+            for col_name, col_type in cols:
+                lines.append(f"| {col_name} | {col_type} |")
+
+        return "\n".join(lines)
+
 
 # Singleton instance
 db_manager = DatabaseManager()

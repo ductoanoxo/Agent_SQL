@@ -47,3 +47,13 @@ class HistoryEntry(BaseModel):
 
 class HistoryResponse(BaseModel):
     entries: list[HistoryEntry] = Field(default_factory=list)
+
+
+class TranscriptionResponse(BaseModel):
+    success: bool
+    text: str = ""
+    provider: str = ""
+    model: str = ""
+    language: str | None = None
+    duration: float | None = None
+    error: str | None = None

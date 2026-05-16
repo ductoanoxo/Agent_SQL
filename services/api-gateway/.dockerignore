@@ -2,8 +2,9 @@
 .git
 .gitignore
 
-# Python
+# Python — nested pycache (** matches all subdirectories)
 __pycache__/
+**/__pycache__/
 *.py[cod]
 *$py.class
 *.so
@@ -25,8 +26,12 @@ wheels/
 .installed.cfg
 *.egg
 .pytest_cache/
+**/.pytest_cache/
 .coverage
 htmlcov/
+
+# Tests — should not be in production image
+tests/
 
 # Environments
 .env

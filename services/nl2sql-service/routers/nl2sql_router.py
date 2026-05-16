@@ -6,6 +6,7 @@ from schemas.nl2sql_schemas import (
     ExplainRequest, ExplainResponse,
 )
 from services.nl2sql_service import nl2sql_service
+from core.schema_cache import invalidate_cache
 
 router = APIRouter()
 
@@ -33,6 +34,13 @@ async def generate_sql(request: NL2SQLRequest):
         intermediate_steps=steps,
         error=result.error,
     )
+
+
+@router.post("/schema/refresh")
+async def refresh_schema():
+    """Force-invalidate schema cache so next query fetches fresh schema."""
+    invalidate_cache()
+    return {"success": True, "message": "Schema cache invalidated"}
 
 
 @router.post("/explain", response_model=ExplainResponse)

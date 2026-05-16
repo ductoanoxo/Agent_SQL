@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     QUERY_TIMEOUT_MS: int = 30000
     QUERY_MAX_ROWS: int = 1000
 
+    IMPORT_SERVICE_URL: str = "http://localhost:8003"
+
     @property
     def database_url(self) -> str:
         return (
