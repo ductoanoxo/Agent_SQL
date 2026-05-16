@@ -29,6 +29,7 @@ class TestConnectionRequest(BaseModel):
     database: str = ""
     username: Optional[str] = None
     password: Optional[str] = None
+    connection_string: Optional[str] = None
 
 
 class TestConnectionResponse(BaseModel):
@@ -43,6 +44,7 @@ class ListSourcesRequest(BaseModel):
     database: str = ""
     username: Optional[str] = None
     password: Optional[str] = None
+    connection_string: Optional[str] = None
 
 
 class ListSourcesResponse(BaseModel):
@@ -58,8 +60,10 @@ class ImportExecuteRequest(BaseModel):
     database: str = ""
     username: Optional[str] = None
     password: Optional[str] = None
+    connection_string: Optional[str] = None
     tables: List[str]
     limit: int = 10000
+    name: Optional[str] = None
 
 
 class ImportedTable(BaseModel):
@@ -84,6 +88,7 @@ class FileUploadResponse(BaseModel):
 class FileImportRequest(BaseModel):
     file_id: str
     tables: List[str]
+    name: Optional[str] = None
 
 
 class FileImportResponse(BaseModel):

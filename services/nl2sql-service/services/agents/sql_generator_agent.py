@@ -16,7 +16,7 @@ class SQLGeneratorAgent:
     def __init__(self, llm_client: BaseLLMClient):
         self._llm = llm_client
         self.prompt_template = SQL_GENERATOR_AGENT_PROMPT
-        self.schema = DATABASE_SCHEMA
+        self.schema = get_schema()
 
     def run(self, user_query: str, architect_output: ArchitectOutput, schema: str | None = None) -> GeneratorOutput:
         """Generate SQL query from architect analysis."""

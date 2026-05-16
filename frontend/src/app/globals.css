@@ -2047,6 +2047,65 @@ button {
   cursor: not-allowed;
 }
 
+.modal-instructions-area {
+  padding: 16px 32px;
+  background: rgba(0, 0, 0, 0.15);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.instruction-block h4 {
+  font-size: 14px;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.instruction-block p {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.7);
+  margin-bottom: 8px;
+}
+
+.instruction-block ol {
+  color: rgba(255, 255, 255, 0.7) !important;
+}
+
+.instruction-block li {
+  margin-bottom: 4px;
+}
+
+.instruction-block strong {
+  color: #fff;
+}
+
+.instruction-block pre {
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  color: #60a5fa;
+  margin-bottom: 12px;
+  overflow-x: auto;
+}
+
+.instruction-block a {
+  font-size: 13px;
+  color: #818cf8;
+  text-decoration: none;
+  font-weight: 500;
+  display: inline-block;
+  transition: color 0.2s;
+}
+
+.instruction-block a:hover {
+  color: #a5b4fc;
+  text-decoration: underline;
+}
+
 .modal-footer {
   padding: 16px 32px;
   background: rgba(255, 255, 255, 0.02);

@@ -21,13 +21,14 @@ logger = logging.getLogger(__name__)
 def _build_adapter(
     db_type: DBType, host: str, port: int,
     database: str, username: str, password: str,
+    connection_string: str = None,
 ) -> BaseAdapter:
     if db_type == DBType.postgresql:
-        return PostgreSQLAdapter(host, port, database, username, password)
+        return PostgreSQLAdapter(host, port, database, username, password, connection_string)
     elif db_type == DBType.mysql:
         return MySQLAdapter(host, port, database, username, password)
     elif db_type == DBType.mongodb:
-        return MongoDBAdapter(host, port, database, username, password)
+        return MongoDBAdapter(host, port, database, username, password, connection_string)
     elif db_type == DBType.sqlite:
         return SQLiteAdapter(database)
     elif db_type == DBType.redis:
@@ -59,9 +60,9 @@ def _notify_schema_refresh():
 class ImportService:
 
     def test_connection(
-        self, db_type, host, port, database, username, password
+        self, db_type, host, port, database, username, password, connection_string=None
     ) -> Tuple[bool, str]:
-        adapter = _build_adapter(db_type, host, port, database, username, password)
+        adapter = _build_adapter(db_type, host, port, database, username, password, connection_string)
         try:
             ok = adapter.test_connection()
             return ok, "Connection successful" if ok else "Connection failed"
@@ -71,9 +72,9 @@ class ImportService:
             adapter.close()
 
     def list_sources(
-        self, db_type, host, port, database, username, password
+        self, db_type, host, port, database, username, password, connection_string=None
     ) -> Tuple[bool, List[SourceInfo], str]:
-        adapter = _build_adapter(db_type, host, port, database, username, password)
+        adapter = _build_adapter(db_type, host, port, database, username, password, connection_string)
         try:
             sources = adapter.list_sources()
             return True, _to_source_info(sources), ""
@@ -85,14 +86,14 @@ class ImportService:
 
     def execute_import(
         self, db_type, host, port, database, username, password,
-        tables: List[str], limit: int = 10000,
+        tables: List[str], limit: int = 10000, connection_string=None,
     ) -> Tuple[List[ImportedTable], List[str]]:
         try:
             writer.ensure_registry_table()
         except Exception as e:
             logger.error(f"Failed to create registry table: {e}")
             return [], [f"Database setup error: {e}"]
-        adapter = _build_adapter(db_type, host, port, database, username, password)
+        adapter = _build_adapter(db_type, host, port, database, username, password, connection_string)
         imported: List[ImportedTable] = []
         errors: List[str] = []
         try:

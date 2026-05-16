@@ -25,7 +25,8 @@ interface DataImportProps {
   initialConnection?: any;
 }
 
-type DBType = 'postgresql' | 'mysql' | 'mongodb' | 'sqlite' | 'redis';
+// ── thêm 'supabase' từ archive (connection string only) ──────────────────────
+type DBType = 'postgresql' | 'mysql' | 'mongodb' | 'sqlite' | 'redis' | 'supabase';
 type Tab = 'database' | 'file';
 type Step = 'connect' | 'select' | 'importing' | 'done';
 
@@ -33,10 +34,11 @@ interface ColumnInfo { name: string; type: string; }
 interface SourceInfo { name: string; estimated_rows?: number; columns: ColumnInfo[]; }
 interface ImportedTable { source: string; destination_table: string; rows_imported: number; }
 
-const DB_TYPES: { value: DBType; label: string; defaultPort: number; icon: string; hint?: string }[] = [
+const DB_TYPES: { value: DBType; label: string; defaultPort: number; icon: string; hint?: string; useUri?: boolean }[] = [
   { value: 'postgresql', label: 'PostgreSQL', defaultPort: 5432,  icon: 'https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/postgresql/postgresql-original.svg' },
   { value: 'mysql',      label: 'MySQL',      defaultPort: 3306,  icon: 'https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/mysql/mysql-original.svg' },
-  { value: 'mongodb',    label: 'MongoDB',    defaultPort: 27017, icon: 'https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/mongodb/mongodb-original.svg' },
+  { value: 'mongodb',    label: 'MongoDB',    defaultPort: 27017, icon: 'https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/mongodb/mongodb-original.svg', useUri: true },
+  { value: 'supabase',   label: 'Supabase',   defaultPort: 5432,  icon: 'https://supabase.com/favicon/favicon-32x32.png', useUri: true },
   { value: 'redis',      label: 'Redis',      defaultPort: 6379,  icon: 'https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/redis/redis-original.svg', hint: 'Database = DB index (0–15)' },
   { value: 'sqlite',     label: 'SQLite',     defaultPort: 0,     icon: 'https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/sqlite/sqlite-original.svg' },
 ];
@@ -60,6 +62,11 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
   const [database, setDatabase] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+
+  // ── thêm từ archive: connection string / URI ────────────────────────────
+  const [useUri,            setUseUri]            = useState(false);
+  const [connectionString,  setConnectionString]  = useState('');
+  const [connName,          setConnName]          = useState('');
 
   // Shared flow state
   const [loading,       setLoading]       = useState(false);
@@ -87,6 +94,9 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
     setFileId('');
     setFileSources([]);
     setFileSelected(new Set());
+    setConnectionString('');
+    setUseUri(false);
+    setConnName('');
     setLoading(false);
   };
 
@@ -94,6 +104,9 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
     setDbType(type);
     const found = DB_TYPES.find(d => d.value === type);
     if (found && found.defaultPort > 0) setPort(String(found.defaultPort));
+    // auto-enable URI mode for types that require it (từ archive)
+    setUseUri(found?.useUri ?? false);
+    setConnectionString('');
   };
 
   /* ── Step 1: Test connection + list tables ── */
@@ -102,14 +115,21 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
     setLoading(true);
     setError('');
     try {
-      const body = {
-        db_type: dbType,
-        host,
-        port: port ? Number(port) : null,
-        database,
+      const backendDbType = dbType === 'supabase' ? 'postgresql' : dbType;
+
+      // Send connection_string directly to backend — avoids browser URL parsing issues
+      // (new URL() rejects non-standard schemes like mongodb+srv://)
+      const body: Record<string, any> = {
+        db_type:  backendDbType,
+        host:     host || 'localhost',
+        port:     port ? Number(port) : null,
+        database: database,
         username: username || null,
         password: password || null,
       };
+      if (useUri && connectionString) {
+        body.connection_string = connectionString;
+      }
 
       const authHeaders = await getAuthHeaders();
       const testRes  = await fetch(`${API_URL}/import/test-connection`, {
@@ -139,15 +159,28 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
     setStep('importing');
     setLoading(true);
     try {
+      const backendDbType = dbType === 'supabase' ? 'postgresql' : dbType;
+
+      const body: Record<string, any> = {
+        db_type:  backendDbType,
+        host:     host || 'localhost',
+        port:     port ? Number(port) : null,
+        database: database,
+        username: username || null,
+        password: password || null,
+        tables:   Array.from(selected),
+      };
+      if (useUri && connectionString) {
+        body.connection_string = connectionString;
+      }
+
+      if (connName.trim()) body.name = connName.trim();
+
       const authHeaders = await getAuthHeaders();
       const res  = await fetch(`${API_URL}/import/execute`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHeaders },
-        body: JSON.stringify({
-          db_type: dbType, host, port: port ? Number(port) : null,
-          database, username: username || null, password: password || null,
-          tables: Array.from(selected),
-        }),
+        body: JSON.stringify(body),
       });
       const data = await res.json();
       setImported(data.imported || []);
@@ -198,7 +231,11 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
       const res  = await fetch(`${API_URL}/import/execute-file`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHeaders },
-        body: JSON.stringify({ file_id: fileId, tables: Array.from(fileSelected) }),
+        body: JSON.stringify({
+          file_id: fileId,
+          tables: Array.from(fileSelected),
+          ...(connName.trim() ? { name: connName.trim() } : {}),
+        }),
       });
       const data = await res.json();
       setImported(data.imported || []);
@@ -225,6 +262,8 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
     currentSetter(next);
   };
 
+  const currentDbDef = DB_TYPES.find(d => d.value === dbType);
+
   /* ------------------------------------------------------------------ */
 
   return (
@@ -245,7 +284,7 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
           <button className="modal-close" onClick={onClose}>Close</button>
         </div>
 
-        {/* Tabs — only visible on connect step */}
+        {/* Tabs */}
         {step === 'connect' && (
           <div className="modal-tabs">
             <button
@@ -290,85 +329,105 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
                     </button>
                   ))}
                 </div>
-              </form>
-            )}
-          </div>
-          
-          <div className="modal-instructions-area">
-            {connParams.db_type === 'mongodb' ? (
-              <div className="instruction-block">
-                <h4><img src="https://upload.wikimedia.org/wikipedia/commons/9/93/MongoDB_Logo.svg" alt="MongoDB" style={{height: 16}}/> MongoDB Atlas</h4>
-                <p>To connect your MongoDB Atlas cluster:</p>
-                <ol style={{ paddingLeft: '16px', fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '16px' }}>
-                  <li>Log in to <strong>MongoDB Atlas</strong></li>
-                  <li>Click <strong>Connect</strong> on your cluster</li>
-                  <li>Choose <strong>Drivers</strong></li>
-                  <li>Copy the provided connection string</li>
-                </ol>
-                <p>Example URI:</p>
-                <pre>mongodb+srv://&lt;username&gt;:&lt;password&gt;@cluster.mongodb.net/test</pre>
-                <a href="https://www.mongodb.com/docs/atlas/tutorial/connect-to-your-cluster/" target="_blank" rel="noreferrer">View Official Guide →</a>
               </div>
 
               {/* Hint for current DB type */}
-              {DB_TYPES.find(d => d.value === dbType)?.hint && (
+              {currentDbDef?.hint && (
                 <p style={{ color: '#818cf8', fontSize: 13, marginBottom: 12, marginTop: -8 }}>
-                  ℹ {DB_TYPES.find(d => d.value === dbType)!.hint}
+                  ℹ {currentDbDef.hint}
                 </p>
               )}
 
-              <div className="form-grid">
-                {dbType === 'sqlite' ? (
-                  <div className="form-group full">
-                    <label>File Path (accessible by import-service container)</label>
-                    <input type="text" className="form-input" placeholder="/data/mydb.db"
-                      value={database} onChange={e => setDatabase(e.target.value)} required />
+              {/* ── thêm từ archive: toggle connection method ── */}
+              {currentDbDef?.useUri && (
+                <div className="form-group full" style={{ marginBottom: 4 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <label style={{ margin: 0 }}>Connection Method</label>
+                    <button
+                      type="button"
+                      onClick={() => { setUseUri(!useUri); setConnectionString(''); }}
+                      style={{ color: '#818cf8', background: 'none', border: 'none', cursor: 'pointer', fontSize: 13, padding: 0 }}
+                    >
+                      {useUri ? 'Use standard form instead' : 'Use connection string (URI)'}
+                    </button>
                   </div>
-                ) : (
-                  <>
-                    <div className="form-group grow">
-                      <label>Host</label>
-                      <input type="text" className="form-input" placeholder="localhost"
-                        value={host} onChange={e => setHost(e.target.value)} required />
+                </div>
+              )}
+
+              {/* ── thêm từ archive: URI input OR standard form ── */}
+              {useUri ? (
+                <div className="form-grid">
+                  <div className="form-group full">
+                    <label>Connection String (URI)</label>
+                    <input
+                      type="text"
+                      className="form-input"
+                      placeholder={
+                        dbType === 'mongodb'
+                          ? 'mongodb+srv://<user>:<password>@cluster0.xxxxx.mongodb.net/mydb'
+                          : 'postgresql://postgres:[PASSWORD]@db.xxxxx.supabase.co:5432/postgres'
+                      }
+                      value={connectionString}
+                      onChange={e => setConnectionString(e.target.value)}
+                      required
+                    />
+                    <p style={{ color: '#94a3b8', fontSize: 12, marginTop: 4 }}>
+                      Credentials are used only for the import and are never stored.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="form-grid">
+                  {dbType === 'sqlite' ? (
+                    <div className="form-group full">
+                      <label>File Path (accessible by import-service container)</label>
+                      <input type="text" className="form-input" placeholder="/data/mydb.db"
+                        value={database} onChange={e => setDatabase(e.target.value)} required />
                     </div>
-                    <div className="form-group width-sm">
-                      <label>Port</label>
-                      <input type="text" className="form-input"
-                        value={port} onChange={e => setPort(e.target.value)} />
-                    </div>
-                    <div className="form-group half">
-                      <label>
-                        {dbType === 'redis' ? 'DB Index' : 'Database Name'}
-                      </label>
-                      <input type="text" className="form-input"
-                        placeholder={dbType === 'redis' ? '0' : 'my_database'}
-                        value={database} onChange={e => setDatabase(e.target.value)} />
-                    </div>
-                    {dbType !== 'redis' && (
-                      <div className="form-group half">
-                        <label>
-                          Username
-                          {(dbType === 'mongodb') && <span style={{ color: '#94a3b8', fontWeight: 400 }}> (optional)</span>}
-                        </label>
-                        <input type="text" className="form-input"
-                          placeholder={dbType === 'mongodb' ? 'optional' : 'postgres'}
-                          value={username} onChange={e => setUsername(e.target.value)}
-                          required={dbType !== 'mongodb'} />
+                  ) : (
+                    <>
+                      <div className="form-group grow">
+                        <label>Host</label>
+                        <input type="text" className="form-input" placeholder="localhost"
+                          value={host} onChange={e => setHost(e.target.value)} required />
                       </div>
-                    )}
-                    <div className={`form-group ${dbType === 'redis' ? 'half' : 'full'}`}>
-                      <label>
-                        Password
-                        {(dbType === 'mongodb' || dbType === 'redis') && (
-                          <span style={{ color: '#94a3b8', fontWeight: 400 }}> (optional)</span>
-                        )}
-                      </label>
-                      <input type="password" className="form-input" placeholder="••••••••"
-                        value={password} onChange={e => setPassword(e.target.value)} />
-                    </div>
-                  </>
-                )}
-              </div>
+                      <div className="form-group width-sm">
+                        <label>Port</label>
+                        <input type="text" className="form-input"
+                          value={port} onChange={e => setPort(e.target.value)} />
+                      </div>
+                      <div className="form-group half">
+                        <label>{dbType === 'redis' ? 'DB Index' : 'Database Name'}</label>
+                        <input type="text" className="form-input"
+                          placeholder={dbType === 'redis' ? '0' : 'my_database'}
+                          value={database} onChange={e => setDatabase(e.target.value)} />
+                      </div>
+                      {dbType !== 'redis' && (
+                        <div className="form-group half">
+                          <label>
+                            Username
+                            {dbType === 'mongodb' && <span style={{ color: '#94a3b8', fontWeight: 400 }}> (optional)</span>}
+                          </label>
+                          <input type="text" className="form-input"
+                            placeholder={dbType === 'mongodb' ? 'optional' : 'postgres'}
+                            value={username} onChange={e => setUsername(e.target.value)}
+                            required={dbType !== 'mongodb'} />
+                        </div>
+                      )}
+                      <div className={`form-group ${dbType === 'redis' ? 'half' : 'full'}`}>
+                        <label>
+                          Password
+                          {(dbType === 'mongodb' || dbType === 'redis') && (
+                            <span style={{ color: '#94a3b8', fontWeight: 400 }}> (optional)</span>
+                          )}
+                        </label>
+                        <input type="password" className="form-input" placeholder="••••••••"
+                          value={password} onChange={e => setPassword(e.target.value)} />
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
 
               {error && <p style={{ color: '#f87171', marginTop: 8, fontSize: 14 }}>{error}</p>}
 
@@ -408,10 +467,8 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
                       <div className="upload-icon-container">
                         <UploadCloud size={32} />
                       </div>
-
                       <strong style={{ fontSize: 18, marginBottom: 8, color: '#f1f5f9' }}>Click to upload or drag and drop</strong>
                       <p style={{ fontSize: 14, color: '#94a3b8', marginBottom: 12 }}>Supported formats: CSV, Excel, JSON, Parquet, SQL</p>
-
                       <div className="format-badges-container">
                         {FILE_FORMATS.map(f => (
                           <div key={f.label} className="format-badge">
@@ -431,6 +488,24 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
           {/* ══ SELECT TABLES ══ */}
           {step === 'select' && (
             <div>
+              {/* Connection name input */}
+              <div style={{ marginBottom: 16 }}>
+                <label style={{ display: 'block', fontSize: 13, color: '#94a3b8', marginBottom: 6 }}>
+                  Connection Name <span style={{ color: '#4b5563' }}>(optional)</span>
+                </label>
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder={
+                    tab === 'file'
+                      ? 'e.g. Sales Data Q1'
+                      : `e.g. My ${DB_TYPES.find(d => d.value === dbType)?.label || 'Database'}`
+                  }
+                  value={connName}
+                  onChange={e => setConnName(e.target.value)}
+                  style={{ width: '100%' }}
+                />
+              </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
                 <span style={{ color: '#94a3b8', fontSize: 14 }}>
                   {currentSelected.size} / {currentSources.length} selected
@@ -446,7 +521,6 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
                   </button>
                 </div>
               </div>
-
               <div style={{ maxHeight: 300, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {currentSources.map(src => (
                   <label key={src.name} style={{
@@ -472,9 +546,7 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
                   </label>
                 ))}
               </div>
-
               {error && <p style={{ color: '#f87171', marginTop: 8, fontSize: 14 }}>{error}</p>}
-
               <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 16 }}>
                 <button type="button" onClick={reset}
                   style={{ color: '#94a3b8', background: 'none', border: '1px solid #374151', borderRadius: 8, padding: '8px 16px', cursor: 'pointer' }}>
@@ -503,7 +575,6 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
               <h3 className="success-header">
                 {imported.length > 0 ? '✓ Import Complete!' : 'Finished with errors'}
               </h3>
-
               {imported.map(t => (
                 <div key={t.destination_table} className="import-detail-item">
                   <div className="import-table-name">
@@ -511,24 +582,54 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
                     <span className="import-table-arrow">→</span>
                     <span className="import-table-dest">{t.destination_table}</span>
                   </div>
-                  <span className="import-table-rows">
-                    {t.rows_imported.toLocaleString()} rows
-                  </span>
+                  <span className="import-table-rows">{t.rows_imported.toLocaleString()} rows</span>
                 </div>
               ))}
-
               {importErrors.map((e, i) => (
-                <div key={i} style={{ fontSize: 13, color: '#f87171', marginBottom: 8, padding: '0 4px' }}>
-                  ⚠ {e}
-                </div>
+                <div key={i} style={{ fontSize: 13, color: '#f87171', marginBottom: 8, padding: '0 4px' }}>⚠ {e}</div>
               ))}
+              <p className="success-message">You can now query your imported data using natural language.</p>
+              <button className="btn-success-action" onClick={onClose}>Continue to Dashboard</button>
+            </div>
+          )}
+        </div>
 
-              <p className="success-message">
-                You can now query your imported data using natural language.
-              </p>
-              <button className="btn-success-action" onClick={onClose}>
-                Continue to Dashboard
-              </button>
+        {/* ── thêm từ archive: instructions panel ── */}
+        <div className="modal-instructions-area">
+          {tab === 'database' && step === 'connect' && dbType === 'mongodb' && (
+            <div className="instruction-block">
+              <h4>
+                <img src="https://upload.wikimedia.org/wikipedia/commons/9/93/MongoDB_Logo.svg" alt="MongoDB" style={{ height: 16 }} />
+                {' '}MongoDB Atlas
+              </h4>
+              <p>To connect your MongoDB Atlas cluster:</p>
+              <ol style={{ paddingLeft: '16px', fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '16px' }}>
+                <li>Log in to <strong>MongoDB Atlas</strong></li>
+                <li>Click <strong>Connect</strong> on your cluster</li>
+                <li>Choose <strong>Drivers</strong></li>
+                <li>Copy the provided connection string</li>
+              </ol>
+              <p>Example URI:</p>
+              <pre>mongodb+srv://&lt;username&gt;:&lt;password&gt;@cluster.mongodb.net/test</pre>
+              <a href="https://www.mongodb.com/docs/atlas/tutorial/connect-to-your-cluster/" target="_blank" rel="noreferrer">View Official Guide →</a>
+            </div>
+          )}
+          {tab === 'database' && step === 'connect' && dbType === 'supabase' && (
+            <div className="instruction-block">
+              <h4>
+                <img src="https://supabase.com/favicon/favicon-32x32.png" alt="Supabase" style={{ height: 16 }} />
+                {' '}Supabase
+              </h4>
+              <p>To connect your Supabase project:</p>
+              <ol style={{ paddingLeft: '16px', fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '16px' }}>
+                <li>Go to <strong>Project Settings</strong> → <strong>Database</strong></li>
+                <li>Scroll down to <strong>Connection String</strong></li>
+                <li>Select the <strong>URI</strong> tab</li>
+                <li>Use the <strong>Session Pooler</strong> (port 5432) for IPv4 compatibility</li>
+              </ol>
+              <p>Example URI:</p>
+              <pre>postgresql://postgres:[PASSWORD]@aws-1-ap-southeast-1.pooler.supabase.com:5432/postgres</pre>
+              <a href="https://supabase.com/docs/guides/database/connecting-to-postgres" target="_blank" rel="noreferrer">View Official Guide →</a>
             </div>
           )}
         </div>

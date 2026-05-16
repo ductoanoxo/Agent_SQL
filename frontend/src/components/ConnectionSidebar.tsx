@@ -166,7 +166,7 @@ export default function ConnectionSidebar({ onClose, onActiveChange }: Props) {
                 <>
                   <div className="conn-form-row">
                     <label>Host</label>
-                    <input value={form.host} onChange={e => setForm(f => ({ ...f, host: e.target.value }))} placeholder="localhost" />
+                    <input value={form.host ?? ''} onChange={e => setForm(f => ({ ...f, host: e.target.value }))} placeholder="localhost" />
                   </div>
                   <div className="conn-form-row">
                     <label>Port</label>

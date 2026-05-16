@@ -15,7 +15,7 @@ class ValidatorAgent:
     def __init__(self, llm_client: BaseLLMClient):
         self._llm = llm_client
         self.prompt_template = VALIDATOR_AGENT_PROMPT
-        self.schema = DATABASE_SCHEMA
+        self.schema = get_schema()
 
     def run(self, user_query: str, sql_query: str, explanation: str, schema: str | None = None) -> ValidatorOutput:
         """Validate the generated SQL query."""

@@ -62,6 +62,7 @@ export default function HomePage() {
   const [showConnections, setShowConnections] = useState<boolean>(false);
   const [showPreview, setShowPreview] = useState<boolean>(false);
   const [activeConnection, setActiveConnection] = useState<SavedConnection | null>(null);
+  const [editingConnection, setEditingConnection] = useState<any>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {

@@ -50,16 +50,23 @@ class ConnectionService:
                         database_name VARCHAR(255) DEFAULT '',
                         username    VARCHAR(255),
                         password    TEXT,
+                        connection_string TEXT,
                         is_active   BOOLEAN DEFAULT false,
                         created_at  TIMESTAMP DEFAULT NOW(),
                         last_used_at TIMESTAMP
                     )
                 """)
-                # Migrate existing tables that don't yet have user_id column
                 cur.execute("""
                     DO $$ BEGIN
                         ALTER TABLE public.saved_connections
                             ADD COLUMN IF NOT EXISTS user_id TEXT NOT NULL DEFAULT 'public';
+                    EXCEPTION WHEN others THEN NULL;
+                    END $$;
+                """)
+                cur.execute("""
+                    DO $$ BEGIN
+                        ALTER TABLE public.saved_connections
+                            ADD COLUMN IF NOT EXISTS connection_string TEXT;
                     EXCEPTION WHEN others THEN NULL;
                     END $$;
                 """)
@@ -84,7 +91,10 @@ class ConnectionService:
                 row = cur.fetchone()
                 return self._to_model(dict(row)) if row else None
 
-    def create_file_source(self, user_id: str, filename: str, destination_tables: List[str]) -> SavedConnection:
+    def create_file_source(
+        self, user_id: str, filename: str, destination_tables: List[str],
+        connection_string: Optional[str] = None,
+    ) -> SavedConnection:
         """Create a single 'file' connection scoped to the tables from one import."""
         self.ensure_table()
         table_scope = ",".join(destination_tables)
@@ -97,6 +107,7 @@ class ConnectionService:
             database_name=table_scope,
             username=None,
             password=None,
+            connection_string=connection_string,
         )
 
     def _find_by_name_and_type(self, user_id: str, name: str, db_type: str) -> Optional[SavedConnection]:
@@ -114,6 +125,7 @@ class ConnectionService:
     def create(
         self, user_id: str, name: str, db_type: str, host: str, port: Optional[int],
         database_name: str, username: Optional[str], password: Optional[str],
+        connection_string: Optional[str] = None,
     ) -> SavedConnection:
         self.ensure_table()
         conn_id = str(uuid.uuid4())
@@ -121,10 +133,10 @@ class ConnectionService:
             with c.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
                 cur.execute("""
                     INSERT INTO public.saved_connections
-                        (id, user_id, name, db_type, host, port, database_name, username, password)
-                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                        (id, user_id, name, db_type, host, port, database_name, username, password, connection_string)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                     RETURNING id,name,db_type,host,port,database_name,username,is_active,created_at
-                """, (conn_id, user_id, name, db_type, host, port, database_name or "", username, password))
+                """, (conn_id, user_id, name, db_type, host, port, database_name or "", username, password, connection_string))
                 row = dict(cur.fetchone())
             c.commit()
         return self._to_model(row)
@@ -292,9 +304,10 @@ class ConnectionService:
         db = row.get("database_name", "") or ""
         u = row.get("username") or ""
         pw = row.get("password") or ""
-        if t == "postgresql": return PostgreSQLAdapter(h, p, db, u, pw)
+        cs = row.get("connection_string") or None
+        if t == "postgresql": return PostgreSQLAdapter(h, p, db, u, pw, connection_string=cs)
         if t == "mysql":      return MySQLAdapter(h, p, db, u, pw)
-        if t == "mongodb":    return MongoDBAdapter(h, p, db, u, pw)
+        if t == "mongodb":    return MongoDBAdapter(h, p, db, u, pw, connection_string=cs)
         if t == "sqlite":     return SQLiteAdapter(db)
         if t == "redis":      return RedisAdapter(h, p, db, u, pw)
         if t == "file":

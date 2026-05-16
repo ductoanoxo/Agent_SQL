@@ -87,14 +87,10 @@ export default function NavBar({ onConnectClick }: NavBarProps) {
                   Log Out
                 </button>
               </div>
-              <button onClick={handleLogout} className="hero-btn-login">
-                <LogOut size={16} />
-                Log Out
-              </button>
-            </div>
-          ) : (
-            <>
-              <a href="/login" className="hero-btn-login">Log In</a>
+            ) : (
+              <>
+                <a href="/login" className="hero-btn-login">Log In</a>
+              </>
             )}
           </div>
         </div>

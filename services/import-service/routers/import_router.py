@@ -37,6 +37,7 @@ async def test_connection(request: TestConnectionRequest):
     ok, msg = import_service.test_connection(
         request.db_type, request.host, request.port,
         request.database, request.username, request.password,
+        request.connection_string,
     )
     return TestConnectionResponse(success=ok, message=msg)
 
@@ -46,6 +47,7 @@ async def list_sources(request: ListSourcesRequest):
     ok, sources, error = import_service.list_sources(
         request.db_type, request.host, request.port,
         request.database, request.username, request.password,
+        request.connection_string,
     )
     return ListSourcesResponse(success=ok, sources=sources, error=error or None)
 
@@ -55,12 +57,22 @@ async def execute_import(request: ImportExecuteRequest, x_user_id: str = Header(
     imported, errors = import_service.execute_import(
         request.db_type, request.host, request.port,
         request.database, request.username, request.password,
-        request.tables, request.limit,
+        request.tables, request.limit, request.connection_string,
     )
     if imported:
         try:
             destination_tables = [t.destination_table for t in imported]
-            label = f"{request.db_type.value}:{request.database or request.host}"
+            # Use user-provided name, or auto-generate from connection info
+            if request.name and request.name.strip():
+                label = request.name.strip()
+            elif request.connection_string:
+                from urllib.parse import urlparse as _urlparse
+                _parsed = _urlparse(request.connection_string)
+                _host = _parsed.hostname or request.host or request.db_type.value
+                _db   = (_parsed.path or "").lstrip("/").split("?")[0] or request.database
+                label = f"{request.db_type.value}:{_host}/{_db}" if _db else f"{request.db_type.value}:{_host}"
+            else:
+                label = f"{request.db_type.value}:{request.database or request.host}"
             conn = connection_service.create_file_source(x_user_id, label, destination_tables)
             connection_service.activate(conn.id, user_id=x_user_id)
         except Exception as e:
@@ -118,7 +130,8 @@ async def execute_file_import(request: FileImportRequest, x_user_id: str = Heade
     if imported:
         try:
             destination_tables = [t.destination_table for t in imported]
-            conn = connection_service.create_file_source(x_user_id, original_filename, destination_tables)
+            label = (request.name.strip() if request.name and request.name.strip() else original_filename)
+            conn = connection_service.create_file_source(x_user_id, label, destination_tables)
             connection_service.activate(conn.id, user_id=x_user_id)
         except Exception as e:
             logger.warning(f"create_file_source failed for {original_filename}: {e}")
