@@ -42,6 +42,7 @@ class ConnectionService:
                 cur.execute("""
                     CREATE TABLE IF NOT EXISTS public.saved_connections (
                         id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                        user_id     TEXT NOT NULL DEFAULT 'public',
                         name        VARCHAR(100) NOT NULL,
                         db_type     VARCHAR(50)  NOT NULL,
                         host        VARCHAR(255),
@@ -54,29 +55,41 @@ class ConnectionService:
                         last_used_at TIMESTAMP
                     )
                 """)
+                # Migrate existing tables that don't yet have user_id column
+                cur.execute("""
+                    DO $$ BEGIN
+                        ALTER TABLE public.saved_connections
+                            ADD COLUMN IF NOT EXISTS user_id TEXT NOT NULL DEFAULT 'public';
+                    EXCEPTION WHEN others THEN NULL;
+                    END $$;
+                """)
             c.commit()
 
     # ── CRUD ─────────────────────────────────────────────────────────────────
 
-    def find_by_params(self, db_type: str, host: str, port: Optional[int], database_name: str) -> Optional[SavedConnection]:
-        """Return existing connection with same db_type/host/port/database, or None."""
+    def find_by_params(
+        self, user_id: str, db_type: str, host: str, port: Optional[int], database_name: str
+    ) -> Optional[SavedConnection]:
+        """Return existing connection with same db_type/host/port/database for this user, or None."""
         self.ensure_table()
         with self._conn() as c:
             with c.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
                 cur.execute("""
                     SELECT id,name,db_type,host,port,database_name,username,is_active,created_at,last_used_at
                     FROM public.saved_connections
-                    WHERE db_type=%s AND host=%s AND port IS NOT DISTINCT FROM %s AND database_name=%s
+                    WHERE user_id=%s AND db_type=%s AND host=%s
+                      AND port IS NOT DISTINCT FROM %s AND database_name=%s
                     LIMIT 1
-                """, (db_type, host or '', port, database_name or ''))
+                """, (user_id, db_type, host or '', port, database_name or ''))
                 row = cur.fetchone()
                 return self._to_model(dict(row)) if row else None
 
-    def create_file_source(self, filename: str, destination_tables: List[str]) -> SavedConnection:
+    def create_file_source(self, user_id: str, filename: str, destination_tables: List[str]) -> SavedConnection:
         """Create a single 'file' connection scoped to the tables from one import."""
         self.ensure_table()
         table_scope = ",".join(destination_tables)
         return self.create(
+            user_id=user_id,
             name=filename,
             db_type='file',
             host='',
@@ -86,20 +99,20 @@ class ConnectionService:
             password=None,
         )
 
-    def _find_by_name_and_type(self, name: str, db_type: str) -> Optional[SavedConnection]:
+    def _find_by_name_and_type(self, user_id: str, name: str, db_type: str) -> Optional[SavedConnection]:
         with self._conn() as c:
             with c.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
                 cur.execute("""
                     SELECT id,name,db_type,host,port,database_name,username,is_active,created_at,last_used_at
                     FROM public.saved_connections
-                    WHERE db_type=%s AND name=%s
+                    WHERE user_id=%s AND db_type=%s AND name=%s
                     LIMIT 1
-                """, (db_type, name))
+                """, (user_id, db_type, name))
                 row = cur.fetchone()
                 return self._to_model(dict(row)) if row else None
 
     def create(
-        self, name: str, db_type: str, host: str, port: Optional[int],
+        self, user_id: str, name: str, db_type: str, host: str, port: Optional[int],
         database_name: str, username: Optional[str], password: Optional[str],
     ) -> SavedConnection:
         self.ensure_table()
@@ -108,15 +121,15 @@ class ConnectionService:
             with c.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
                 cur.execute("""
                     INSERT INTO public.saved_connections
-                        (id, name, db_type, host, port, database_name, username, password)
-                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
+                        (id, user_id, name, db_type, host, port, database_name, username, password)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
                     RETURNING id,name,db_type,host,port,database_name,username,is_active,created_at
-                """, (conn_id, name, db_type, host, port, database_name or "", username, password))
+                """, (conn_id, user_id, name, db_type, host, port, database_name or "", username, password))
                 row = dict(cur.fetchone())
             c.commit()
         return self._to_model(row)
 
-    def list_all(self) -> List[SavedConnection]:
+    def list_all(self, user_id: str) -> List[SavedConnection]:
         self.ensure_table()
         with self._conn() as c:
             with c.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
@@ -124,19 +137,20 @@ class ConnectionService:
                     SELECT id,name,db_type,host,port,database_name,username,
                            is_active,created_at,last_used_at
                     FROM public.saved_connections
+                    WHERE user_id=%s
                     ORDER BY is_active DESC, created_at DESC
-                """)
+                """, (user_id,))
                 return [self._to_model(dict(r)) for r in cur.fetchall()]
 
-    def delete(self, conn_id: str) -> bool:
+    def delete(self, conn_id: str, user_id: str) -> bool:
         with self._conn() as c:
             with c.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
                 cur.execute(
-                    "SELECT db_type, database_name FROM public.saved_connections WHERE id=%s",
-                    (conn_id,),
+                    "SELECT db_type, database_name FROM public.saved_connections WHERE id=%s AND user_id=%s",
+                    (conn_id, user_id),
                 )
                 row = cur.fetchone()
-                cur.execute("DELETE FROM public.saved_connections WHERE id=%s", (conn_id,))
+                cur.execute("DELETE FROM public.saved_connections WHERE id=%s AND user_id=%s", (conn_id, user_id))
                 ok = cur.rowcount > 0
                 if ok and row and row.get("db_type") == "file":
                     table_names = [t.strip() for t in (row.get("database_name") or "").split(",") if t.strip()]
@@ -151,32 +165,34 @@ class ConnectionService:
 
     # ── Activation ───────────────────────────────────────────────────────────
 
-    def activate(self, conn_id: str) -> bool:
+    def activate(self, conn_id: str, user_id: str) -> bool:
         with self._conn() as c:
             with c.cursor() as cur:
-                cur.execute("UPDATE public.saved_connections SET is_active=false")
+                # Only deactivate this user's connections
+                cur.execute("UPDATE public.saved_connections SET is_active=false WHERE user_id=%s", (user_id,))
                 cur.execute(
-                    "UPDATE public.saved_connections SET is_active=true, last_used_at=NOW() WHERE id=%s",
-                    (conn_id,),
+                    "UPDATE public.saved_connections SET is_active=true, last_used_at=NOW() WHERE id=%s AND user_id=%s",
+                    (conn_id, user_id),
                 )
                 ok = cur.rowcount > 0
             c.commit()
         return ok
 
-    def deactivate_all(self):
+    def deactivate_all(self, user_id: str):
         with self._conn() as c:
             with c.cursor() as cur:
-                cur.execute("UPDATE public.saved_connections SET is_active=false")
+                cur.execute("UPDATE public.saved_connections SET is_active=false WHERE user_id=%s", (user_id,))
             c.commit()
 
-    def get_active_raw(self) -> Optional[dict]:
+    def get_active_raw(self, user_id: str) -> Optional[dict]:
         """Return full row including password (internal use only)."""
         try:
             self.ensure_table()
             with self._conn() as c:
                 with c.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
                     cur.execute(
-                        "SELECT * FROM public.saved_connections WHERE is_active=true LIMIT 1"
+                        "SELECT * FROM public.saved_connections WHERE is_active=true AND user_id=%s LIMIT 1",
+                        (user_id,),
                     )
                     row = cur.fetchone()
             return dict(row) if row else None
@@ -184,17 +200,20 @@ class ConnectionService:
             logger.error(f"get_active_raw: {e}")
             return None
 
-    def get_active(self) -> Optional[SavedConnection]:
-        row = self.get_active_raw()
+    def get_active(self, user_id: str) -> Optional[SavedConnection]:
+        row = self.get_active_raw(user_id)
         return self._to_model(row) if row else None
 
     # ── Test ─────────────────────────────────────────────────────────────────
 
-    def test_by_id(self, conn_id: str) -> Tuple[bool, str]:
+    def test_by_id(self, conn_id: str, user_id: str) -> Tuple[bool, str]:
         self.ensure_table()
         with self._conn() as c:
             with c.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-                cur.execute("SELECT * FROM public.saved_connections WHERE id=%s", (conn_id,))
+                cur.execute(
+                    "SELECT * FROM public.saved_connections WHERE id=%s AND user_id=%s",
+                    (conn_id, user_id),
+                )
                 row = cur.fetchone()
         if not row:
             return False, "Connection not found"
@@ -211,9 +230,9 @@ class ConnectionService:
 
     # ── Schema ───────────────────────────────────────────────────────────────
 
-    def get_active_schema(self) -> Tuple[str, Optional[SavedConnection], Optional[List[dict]]]:
+    def get_active_schema(self, user_id: str) -> Tuple[str, Optional[SavedConnection], Optional[List[dict]]]:
         """Return (schema_string, active_connection, raw_schema) for the currently active DB."""
-        active_raw = self.get_active_raw()
+        active_raw = self.get_active_raw(user_id)
         if not active_raw:
             return "", None, None
         active = self._to_model(active_raw)
@@ -243,8 +262,8 @@ class ConnectionService:
         finally:
             adapter.close()
 
-    def preview_table_data(self, table_name: str, limit: int = 10) -> dict:
-        active = self.get_active()
+    def preview_table_data(self, user_id: str, table_name: str, limit: int = 10) -> dict:
+        active = self.get_active(user_id)
         if not active:
             raise Exception("No active database connection.")
         active_raw = active.model_dump()

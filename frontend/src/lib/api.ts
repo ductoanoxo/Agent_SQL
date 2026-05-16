@@ -1,6 +1,20 @@
 import { AskResponse, Dashboard, DashboardRefreshResponse, SpeechModel, TranscriptionResponse } from '@/types';
+import { createClient } from '@/lib/supabase';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+
+async function getAuthHeaders(): Promise<Record<string, string>> {
+  try {
+    const supabase = createClient();
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session?.access_token) {
+      return { Authorization: `Bearer ${session.access_token}` };
+    }
+  } catch {
+    // ignore — unauthenticated requests fall back to public user on the backend
+  }
+  return {};
+}
 
 export async function askQuestion(question: string): Promise<AskResponse> {
   const res = await fetch(`${API_URL}/ask`, {
@@ -148,15 +162,17 @@ export interface CreateConnectionPayload {
 }
 
 export async function listConnections(): Promise<{ success: boolean; connections: SavedConnection[]; error?: string }> {
-  const res = await fetch(`${API_URL}/connections`);
+  const authHeaders = await getAuthHeaders();
+  const res = await fetch(`${API_URL}/connections`, { headers: authHeaders });
   if (!res.ok) throw new Error(`API error: ${res.status}`);
   return res.json();
 }
 
 export async function createConnection(payload: CreateConnectionPayload): Promise<{ success: boolean; connection?: SavedConnection; error?: string }> {
+  const authHeaders = await getAuthHeaders();
   const res = await fetch(`${API_URL}/connections`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeaders },
     body: JSON.stringify(payload),
   });
   if (!res.ok) throw new Error(`API error: ${res.status}`);
@@ -164,19 +180,22 @@ export async function createConnection(payload: CreateConnectionPayload): Promis
 }
 
 export async function deleteConnection(connId: string): Promise<{ success: boolean }> {
-  const res = await fetch(`${API_URL}/connections/${connId}`, { method: 'DELETE' });
+  const authHeaders = await getAuthHeaders();
+  const res = await fetch(`${API_URL}/connections/${connId}`, { method: 'DELETE', headers: authHeaders });
   if (!res.ok) throw new Error(`API error: ${res.status}`);
   return res.json();
 }
 
 export async function activateConnection(connId: string): Promise<{ success: boolean }> {
-  const res = await fetch(`${API_URL}/connections/${connId}/activate`, { method: 'POST' });
+  const authHeaders = await getAuthHeaders();
+  const res = await fetch(`${API_URL}/connections/${connId}/activate`, { method: 'POST', headers: authHeaders });
   if (!res.ok) throw new Error(`API error: ${res.status}`);
   return res.json();
 }
 
 export async function getActiveConnection(): Promise<{ success: boolean; connection: SavedConnection | null }> {
-  const res = await fetch(`${API_URL}/connections/active`);
+  const authHeaders = await getAuthHeaders();
+  const res = await fetch(`${API_URL}/connections/active`, { headers: authHeaders });
   if (!res.ok) throw new Error(`API error: ${res.status}`);
   return res.json();
 }
@@ -190,7 +209,8 @@ export interface ImportedDataset {
 }
 
 export async function listImportRegistry(): Promise<{ success: boolean; registry: ImportedDataset[] }> {
-  const res = await fetch(`${API_URL}/import/registry`);
+  const authHeaders = await getAuthHeaders();
+  const res = await fetch(`${API_URL}/import/registry`, { headers: authHeaders });
   if (!res.ok) throw new Error(`API error: ${res.status}`);
   return res.json();
 }
@@ -233,7 +253,8 @@ export async function getConnectionSchema(): Promise<{
   db_type?: string;
   error?: string;
 }> {
-  const res = await fetch(`${API_URL}/connections/schema`);
+  const authHeaders = await getAuthHeaders();
+  const res = await fetch(`${API_URL}/connections/schema`, { headers: authHeaders });
   if (!res.ok) throw new Error(`API error: ${res.status}`);
   return res.json();
 }
@@ -243,7 +264,8 @@ export async function previewTableData(tableName: string, limit: number = 10): P
   data?: { columns: string[], rows: Record<string, any>[] };
   error?: string;
 }> {
-  const res = await fetch(`${API_URL}/connections/preview-data?table=${encodeURIComponent(tableName)}&limit=${limit}`);
+  const authHeaders = await getAuthHeaders();
+  const res = await fetch(`${API_URL}/connections/preview-data?table=${encodeURIComponent(tableName)}&limit=${limit}`, { headers: authHeaders });
   if (!res.ok) throw new Error(`API error: ${res.status}`);
   return res.json();
 }

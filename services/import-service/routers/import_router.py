@@ -4,7 +4,7 @@ import logging
 import os
 import uuid
 import tempfile
-from fastapi import APIRouter, UploadFile, File
+from fastapi import APIRouter, UploadFile, File, Header
 
 from core.supabase_writer import writer
 from schemas.import_schemas import (
@@ -51,7 +51,7 @@ async def list_sources(request: ListSourcesRequest):
 
 
 @router.post("/execute", response_model=ImportExecuteResponse)
-async def execute_import(request: ImportExecuteRequest):
+async def execute_import(request: ImportExecuteRequest, x_user_id: str = Header(default="public")):
     imported, errors = import_service.execute_import(
         request.db_type, request.host, request.port,
         request.database, request.username, request.password,
@@ -61,8 +61,8 @@ async def execute_import(request: ImportExecuteRequest):
         try:
             destination_tables = [t.destination_table for t in imported]
             label = f"{request.db_type.value}:{request.database or request.host}"
-            conn = connection_service.create_file_source(label, destination_tables)
-            connection_service.activate(conn.id)
+            conn = connection_service.create_file_source(x_user_id, label, destination_tables)
+            connection_service.activate(conn.id, user_id=x_user_id)
         except Exception as e:
             logger.warning(f"create_file_source failed for imported database: {e}")
     return ImportExecuteResponse(
@@ -92,7 +92,7 @@ async def upload_file(file: UploadFile = File(...)):
 
 
 @router.post("/execute-file", response_model=FileImportResponse)
-async def execute_file_import(request: FileImportRequest):
+async def execute_file_import(request: FileImportRequest, x_user_id: str = Header(default="public")):
     content_path = os.path.join(UPLOAD_DIR, request.file_id)
     meta_path = os.path.join(UPLOAD_DIR, f"{request.file_id}.meta")
 
@@ -118,8 +118,8 @@ async def execute_file_import(request: FileImportRequest):
     if imported:
         try:
             destination_tables = [t.destination_table for t in imported]
-            conn = connection_service.create_file_source(original_filename, destination_tables)
-            connection_service.activate(conn.id)
+            conn = connection_service.create_file_source(x_user_id, original_filename, destination_tables)
+            connection_service.activate(conn.id, user_id=x_user_id)
         except Exception as e:
             logger.warning(f"create_file_source failed for {original_filename}: {e}")
 

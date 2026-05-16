@@ -453,6 +453,11 @@ export default function HomePage() {
           />
         )}
         <div className="hero-main-content">
+          <div className="hero-orbs">
+            <div className="orb orb-1"></div>
+            <div className="orb orb-2"></div>
+            <div className="orb orb-3"></div>
+          </div>
           <div className="hero-badge">
             <span className="hero-badge-dark">
               New
@@ -460,7 +465,9 @@ export default function HomePage() {
             <span className="hero-badge-text">Discover what's possible</span>
           </div>
 
-          <h1 className="hero-headline">Transform Data Quickly </h1>
+          <h1 className="hero-headline">
+            <span className="text-gradient-primary">Transform Data</span> <span className="text-gradient-accent">Quickly</span>
+          </h1>
 
           <p className="hero-subtitle">
             Upload your information and get powerful insights right away. Work smarter and achieve goals effortlessly.

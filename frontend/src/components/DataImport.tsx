@@ -2,8 +2,22 @@
 
 import React, { useState } from 'react';
 import { UploadCloud } from 'lucide-react';
+import { createClient } from '@/lib/supabase';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+
+async function getAuthHeaders(): Promise<Record<string, string>> {
+  try {
+    const supabase = createClient();
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session?.access_token) {
+      return { Authorization: `Bearer ${session.access_token}` };
+    }
+  } catch {
+    // ignore
+  }
+  return {};
+}
 
 interface DataImportProps {
   onImportComplete?: (data: any) => void;
@@ -96,14 +110,15 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
         password: password || null,
       };
 
+      const authHeaders = await getAuthHeaders();
       const testRes  = await fetch(`${API_URL}/import/test-connection`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders }, body: JSON.stringify(body),
       });
       const testData = await testRes.json();
       if (!testData.success) { setError(testData.message || 'Connection failed'); return; }
 
       const listRes  = await fetch(`${API_URL}/import/list-sources`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders }, body: JSON.stringify(body),
       });
       const listData = await listRes.json();
       if (!listData.success) { setError(listData.error || 'Could not list tables'); return; }
@@ -123,9 +138,10 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
     setStep('importing');
     setLoading(true);
     try {
+      const authHeaders = await getAuthHeaders();
       const res  = await fetch(`${API_URL}/import/execute`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify({
           db_type: dbType, host, port: port ? Number(port) : null,
           database, username: username || null, password: password || null,
@@ -156,9 +172,10 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
     setLoading(true);
     setError('');
     try {
+      const authHeaders = await getAuthHeaders();
       const form = new FormData();
       form.append('file', file);
-      const res  = await fetch(`${API_URL}/import/upload-file`, { method: 'POST', body: form });
+      const res  = await fetch(`${API_URL}/import/upload-file`, { method: 'POST', body: form, headers: authHeaders });
       const data = await res.json();
       if (!data.success) { setError(data.error || 'Upload failed'); return; }
       setFileId(data.file_id);
@@ -176,9 +193,10 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
     setStep('importing');
     setLoading(true);
     try {
+      const authHeaders = await getAuthHeaders();
       const res  = await fetch(`${API_URL}/import/execute-file`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify({ file_id: fileId, tables: Array.from(fileSelected) }),
       });
       const data = await res.json();

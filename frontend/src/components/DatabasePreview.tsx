@@ -12,39 +12,52 @@ function getCleanTableName(name: string) {
   return clean.toLowerCase();
 }
 
+function toMermaidId(name: string, prefix = 'T'): string {
+  const safe = name.replace(/[^a-zA-Z0-9_]/g, '_');
+  return /^[a-zA-Z_]/.test(safe) && safe.length > 0 ? safe : `${prefix}_${safe || 'unknown'}`;
+}
+
 function generateERD(schemas: TableSchema[]) {
   let erd = 'erDiagram\n';
-  
+
+  // Pre-compute sanitized names to reuse in relationship lines
+  const safeNameMap = new Map<string, string>(
+    schemas.map(t => [t.name, toMermaidId(t.name)])
+  );
+
   schemas.forEach(table => {
-    erd += `  ${table.name} {\n`;
+    const safeTable = safeNameMap.get(table.name)!;
+
+    // Pre-detect FK columns: both "customer_id" pattern AND direct "customer" name match
+    const fkTargets = new Map<string, string>(); // colName → matched table name
     table.columns.forEach(c => {
-      const isPk = c.name.toLowerCase() === 'id' || c.name.toLowerCase().endsWith('_id');
-      const safeType = c.type.replace(/[^a-zA-Z0-9_]/g, '');
-      const safeName = c.name.replace(/[^a-zA-Z0-9_]/g, '');
-      erd += `    ${safeType} ${safeName} ${isPk ? 'PK' : ''}\n`;
+      const lname = c.name.toLowerCase();
+      if (lname === 'id' || lname === '_id') return;
+      const baseName = lname.endsWith('_id') ? lname.slice(0, -3) : lname;
+      if (!baseName) return;
+      const variants = [baseName, baseName + 's', baseName + 'es', baseName.replace(/y$/, 'ies')];
+      const match = schemas.find(s => s.name !== table.name && variants.includes(getCleanTableName(s.name)));
+      if (match) fkTargets.set(c.name, match.name);
+    });
+
+    erd += `  ${safeTable} {\n`;
+    table.columns.forEach(c => {
+      const lname = c.name.toLowerCase();
+      const isPK = lname === 'id' || lname === '_id';
+      const isFK = !isPK && (lname.endsWith('_id') || fkTargets.has(c.name));
+      const constraint = isPK ? ' PK' : isFK ? ' FK' : '';
+      const safeType = (c.type || 'TEXT').replace(/[^a-zA-Z0-9_]/g, '') || 'TEXT';
+      const safeName = toMermaidId(c.name, 'col');
+      erd += `    ${safeType} ${safeName}${constraint}\n`;
     });
     erd += `  }\n`;
-    
-    // Infer relationships
-    table.columns.forEach(c => {
-      if (c.name.toLowerCase().endsWith('_id') && c.name.toLowerCase() !== 'id') {
-        const baseName = c.name.toLowerCase().substring(0, c.name.length - 3);
-        const plurals = [
-          baseName,
-          baseName + 's',
-          baseName + 'es',
-          baseName.replace(/y$/, 'ies')
-        ];
-        
-        let match = schemas.find(s => {
-          const clean = getCleanTableName(s.name);
-          return plurals.includes(clean);
-        });
-        
-        if (match && match.name !== table.name) {
-          erd += `  ${match.name} ||--o{ ${table.name} : "has"\n`;
-        }
-      }
+
+    // Draw relationships — deduplicate in case both "customer" and "customer_id" exist
+    const drawn = new Set<string>();
+    fkTargets.forEach((targetTable) => {
+      if (drawn.has(targetTable)) return;
+      drawn.add(targetTable);
+      erd += `  ${safeNameMap.get(targetTable)} ||--o{ ${safeTable} : "has"\n`;
     });
   });
   return erd;
@@ -67,16 +80,20 @@ export default function DatabasePreview({ onClose, activeConnectionName, inline 
   const [dataPreviewLoading, setDataPreviewLoading] = useState(false);
   const [dataPreview, setDataPreview] = useState<{ columns: string[], rows: any[] } | null>(null);
   const [dataPreviewError, setDataPreviewError] = useState('');
+  const [dataPreviewLimit, setDataPreviewLimit] = useState(50);
+  const [dataPreviewLoadedAt, setDataPreviewLoadedAt] = useState<Date | null>(null);
 
-  const loadTableData = async (tableName: string) => {
+  const loadTableData = async (tableName: string, limit = dataPreviewLimit) => {
     setActiveDataTable(tableName);
     setViewMode('data');
     setDataPreviewLoading(true);
     setDataPreviewError('');
     try {
-      const res = await previewTableData(tableName, 50);
+      const res = await previewTableData(tableName, limit);
       if (res.success && res.data) {
         setDataPreview(res.data);
+        setDataPreviewLimit(limit);
+        setDataPreviewLoadedAt(new Date());
       } else {
         setDataPreviewError(res.error || 'Failed to load data preview.');
       }
@@ -110,6 +127,10 @@ export default function DatabasePreview({ onClose, activeConnectionName, inline 
     fetchSchema();
   }, []);
 
+  const activeTableSchema = activeDataTable
+    ? schemas.find((schema) => schema.name === activeDataTable)
+    : undefined;
+
   const content = (
     <div style={{ 
       padding: inline ? '0' : '24px', 
@@ -139,28 +160,47 @@ export default function DatabasePreview({ onClose, activeConnectionName, inline 
           <MermaidERD chart={generateERD(schemas)} />
         </div>
       ) : viewMode === 'data' && activeDataTable ? (
-        <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <button onClick={() => setViewMode('tables')} style={{ padding: '6px 12px', background: 'var(--bg-tertiary)', border: '1px solid var(--border-primary)', borderRadius: '6px', cursor: 'pointer', color: 'var(--text-primary)' }}>
+        <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+          <div style={{ display: 'flex', alignItems: 'center' }}>
+            <button 
+              onClick={() => setViewMode('tables')} 
+              style={{ 
+                padding: '8px 16px', 
+                background: 'var(--bg-secondary)', 
+                border: '1px solid var(--border-primary)', 
+                borderRadius: '10px', 
+                cursor: 'pointer', 
+                color: 'var(--text-primary)',
+                fontWeight: 600,
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                boxShadow: 'var(--shadow-sm)',
+                transition: 'all 0.2s'
+              }}
+              className="hover-lift"
+            >
               &larr; Back to Tables
             </button>
-            <h3 style={{ margin: 0, fontSize: '16px', color: 'var(--text-primary)' }}>Data Preview: {activeDataTable}</h3>
           </div>
           {dataPreviewLoading ? (
             <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-secondary)' }}>Loading data...</div>
           ) : dataPreviewError ? (
             <div style={{ padding: '20px', color: '#ef4444', background: '#fef2f2', borderRadius: '8px' }}>{dataPreviewError}</div>
           ) : dataPreview ? (
-            <div style={{ border: '1px solid var(--border-primary)', borderRadius: '8px', overflow: 'hidden' }}>
-               <div style={{ margin: '-24px', position: 'relative' }}>
-                 <DataTable 
-                   columns={dataPreview.columns} 
-                   rows={dataPreview.rows} 
-                   rowCount={dataPreview.rows.length} 
-                   truncated={dataPreview.rows.length === 50} 
-                 />
-               </div>
-            </div>
+            <DataTable 
+              columns={dataPreview.columns} 
+              rows={dataPreview.rows} 
+              rowCount={dataPreview.rows.length} 
+              truncated={dataPreview.rows.length === dataPreviewLimit}
+              tableName={activeDataTable}
+              dbType={dbType}
+              totalRows={activeTableSchema?.estimated_rows ?? null}
+              columnInfo={activeTableSchema?.columns ?? []}
+              limit={dataPreviewLimit}
+              loadedAt={dataPreviewLoadedAt}
+              onLimitChange={(limit) => loadTableData(activeDataTable, limit)}
+            />
           ) : null}
         </div>
       ) : (
@@ -233,16 +273,18 @@ export default function DatabasePreview({ onClose, activeConnectionName, inline 
                     borderBottom: '1px solid var(--border-primary)'
                   }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-secondary)' }}>
-                      {(col.name.toLowerCase() === 'id' || col.name.toLowerCase().endsWith('_id')) ? (
+                      {(col.name.toLowerCase() === 'id' || col.name.toLowerCase() === '_id') ? (
                         <Key size={13} color="var(--accent-warning)" />
+                      ) : col.name.toLowerCase().endsWith('_id') ? (
+                        <Key size={13} color="var(--text-muted)" />
                       ) : col.type.toLowerCase().includes('char') || col.type.toLowerCase().includes('text') ? (
                         <Type size={13} color="var(--text-muted)" />
                       ) : (
                         <Hash size={13} color="var(--text-muted)" />
                       )}
-                      <span style={{ 
-                        fontWeight: (col.name.toLowerCase() === 'id') ? 600 : 400,
-                        color: (col.name.toLowerCase() === 'id') ? 'var(--text-primary)' : 'var(--text-secondary)'
+                      <span style={{
+                        fontWeight: (col.name.toLowerCase() === 'id' || col.name.toLowerCase() === '_id') ? 600 : 400,
+                        color: (col.name.toLowerCase() === 'id' || col.name.toLowerCase() === '_id') ? 'var(--text-primary)' : 'var(--text-secondary)'
                       }}>
                         {col.name}
                       </span>
