@@ -6,12 +6,16 @@ import VideoBackground from '@/components/VideoBackground';
 import NavBar from '@/components/NavBar';
 import { Mail, Lock, ArrowRight } from 'lucide-react';
 import { createClient } from '@/lib/supabase';
+import { useToast } from '@/context/ToastContext';
+
 
 type AuthMode = 'login' | 'register';
 
 export default function LoginPage() {
   const router = useRouter();
   const supabase = createClient();
+  const { showToast } = useToast();
+
   const [mode, setMode] = useState<AuthMode>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -105,7 +109,9 @@ export default function LoginPage() {
     } catch (err: any) {
       const message = String(err?.message || 'Đã có lỗi xảy ra.');
       setError(message);
+      showToast(message, 'error');
     } finally {
+
       setIsLoading(false);
     }
   };

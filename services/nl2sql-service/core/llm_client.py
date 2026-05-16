@@ -51,7 +51,7 @@ class BaseLLMClient(ABC):
         cleaned = cleaned.strip()
 
         try:
-            return json.loads(cleaned)
+            return json.loads(cleaned, strict=False)
         except json.JSONDecodeError as e:
             repaired = BaseLLMClient._escape_control_chars_in_strings(cleaned)
             if repaired != cleaned:
@@ -60,7 +60,8 @@ class BaseLLMClient(ABC):
                 except json.JSONDecodeError:
                     pass
             logger.error(f"Failed to parse JSON from LLM output: {e}")
-            logger.error(f"Raw output: {text[:500]}")
+            logger.error(f"Raw output (full): {text}")
+            
             # Attempt to find JSON in the response
             start = cleaned.find("{")
             end = cleaned.rfind("}") + 1
@@ -69,8 +70,12 @@ class BaseLLMClient(ABC):
                     candidate = cleaned[start:end]
                     return json.loads(BaseLLMClient._escape_control_chars_in_strings(candidate))
                 except json.JSONDecodeError:
-                    pass
-            raise ValueError(f"Could not parse JSON from LLM response: {text[:200]}")
+                    # Try to fix truncated JSON by adding a closing brace
+                    try:
+                        return json.loads(cleaned[start:] + '"}', strict=False)
+                    except:
+                        pass
+            raise ValueError(f"Could not parse JSON from LLM response (check logs for full output). Error: {e}")
 
     @staticmethod
     def _escape_control_chars_in_strings(text: str) -> str:
@@ -122,6 +127,7 @@ class GeminiClient(BaseLLMClient):
             prompt,
             generation_config=genai.types.GenerationConfig(
                 temperature=temperature,
+                max_output_tokens=2048,
             ),
         )
         return response.text

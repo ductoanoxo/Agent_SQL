@@ -15,9 +15,10 @@ async def _process(msg_value: dict, producer: AIOKafkaProducer) -> None:
 
     correlation_id = msg_value.get("correlation_id")
     sql_query = msg_value.get("sql_query", "")
+    connection_params = msg_value.get("connection_params")
 
     try:
-        result = await asyncio.to_thread(query_service.execute, sql_query)
+        result = await asyncio.to_thread(query_service.execute, sql_query, connection_params=connection_params)
         response = {
             "correlation_id": correlation_id,
             "success": result.success,

@@ -79,15 +79,19 @@ def validate_sql(sql: str) -> ValidationResult:
             error_message="Empty SQL query provided."
         )
 
-    # Normalize the SQL
-    normalized = sql.strip()
+    # Normalize the SQL: remove comments and leading/trailing whitespace
+    # Strip single line comments
+    normalized = re.sub(r'--.*$', '', sql, flags=re.MULTILINE)
+    # Strip block comments
+    normalized = re.sub(r'/\*.*?\*/', '', normalized, flags=re.DOTALL)
+    normalized = normalized.strip()
 
     # Remove trailing semicolons for cleaner processing
     if normalized.endswith(";"):
         normalized = normalized[:-1].strip()
 
     # Layer 1: Must start with SELECT or WITH (for CTEs)
-    upper_sql = normalized.upper().lstrip()
+    upper_sql = normalized.upper()
     if not (upper_sql.startswith("SELECT") or upper_sql.startswith("WITH")):
         return ValidationResult(
             is_valid=False,

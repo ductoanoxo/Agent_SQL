@@ -4,13 +4,32 @@ import asyncio
 import logging
 import httpx
 from fastapi import APIRouter
-from schemas.query_schemas import QueryExecuteRequest, QueryExecuteResponse, HealthResponse
+from schemas.query_schemas import QueryExecuteRequest, QueryExecuteResponse, HealthResponse, SchemaRequest, SchemaResponse
 from services.query_service import query_service
 from core.active_connection import get_active_connection
 from core.config import get_settings
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+
+@router.post("/schema", response_model=SchemaResponse)
+async def get_schema(request: SchemaRequest):
+    """Dynamically fetch the schema of the database."""
+    try:
+        connection_params = request.connection_params
+        if not connection_params:
+            return SchemaResponse(success=False, error="No connection params provided")
+            
+        if connection_params.get("db_type") == "mongodb":
+            schema = db_manager.get_mongodb_schema(connection_params)
+            return SchemaResponse(success=True, schema_text=schema)
+        elif connection_params.get("db_type") == "postgresql":
+            schema = db_manager.get_postgresql_schema(connection_params)
+            return SchemaResponse(success=True, schema_text=schema)
+        else:
+            return SchemaResponse(success=False, error=f"Dynamic schema not implemented for db_type: {connection_params.get('db_type')}")
+    except Exception as e:
+        return SchemaResponse(success=False, error=str(e))
 
 
 @router.post("/execute", response_model=QueryExecuteResponse)

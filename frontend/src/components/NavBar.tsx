@@ -75,11 +75,17 @@ export default function NavBar({ onConnectClick }: NavBarProps) {
 
         {/* Right side buttons */}
         <div className="hero-auth-buttons">
-          {user ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-secondary)' }}>
-                <User size={18} />
-                <span style={{ fontSize: '14px', fontWeight: 500 }}>{user.email}</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
+            {user ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-secondary)' }}>
+                  <User size={18} />
+                  <span style={{ fontSize: '14px', fontWeight: 500 }}>{user.email}</span>
+                </div>
+                <button onClick={handleLogout} className="hero-btn-login" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <LogOut size={16} />
+                  Log Out
+                </button>
               </div>
               <button onClick={handleLogout} className="hero-btn-login">
                 <LogOut size={16} />
@@ -89,8 +95,8 @@ export default function NavBar({ onConnectClick }: NavBarProps) {
           ) : (
             <>
               <a href="/login" className="hero-btn-login">Log In</a>
-            </>
-          )}
+            )}
+          </div>
         </div>
       </div>
     </nav>

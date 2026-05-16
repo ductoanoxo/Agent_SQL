@@ -1,8 +1,10 @@
 """NL2SQL Service configuration."""
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings
 from functools import lru_cache
-from typing import Literal, List
+from typing import Literal, List, Any, Optional
+import json
 
 
 class Settings(BaseSettings):
@@ -17,7 +19,23 @@ class Settings(BaseSettings):
     
     # Coordinator Settings
     GEMINI_MODELS: List[str] = ["gemini-1.5-flash", "gemini-2.0-flash", "gemini-1.5-pro"]
-    GEMINI_KEYS: List[str] = []
+    GEMINI_KEYS: Any = []
+    
+    @field_validator("GEMINI_KEYS", mode="before")
+    @classmethod
+    def parse_gemini_keys(cls, v: Any) -> List[str]:
+        if isinstance(v, str):
+            v = v.strip()
+            if not v:
+                return []
+            if v.startswith("[") and v.endswith("]"):
+                try:
+                    return json.loads(v)
+                except json.JSONDecodeError:
+                    pass
+            # Fallback for plain string or comma-separated values
+            return [k.strip() for k in v.split(",") if k.strip()]
+        return v or []
     FAST_PASS_KEY_COUNT: int = 2
     GEMINI_TIMEOUT_MS: int = 15000
     GEMINI_COOLDOWN_S: int = 60
@@ -40,6 +58,7 @@ class Settings(BaseSettings):
     SERVICE_HOST: str = "0.0.0.0"
     DEBUG: bool = False
     KAFKA_BOOTSTRAP_SERVERS: str = "kafka:9092"
+    QUERY_SERVICE_URL: str = "http://query-service:8000"
 
     class Config:
         env_file = ".env"

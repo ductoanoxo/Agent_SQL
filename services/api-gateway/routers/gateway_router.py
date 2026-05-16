@@ -26,9 +26,9 @@ router = APIRouter()
 
 
 @router.post("/ask", response_model=AskResponse)
-async def ask_question(request: AskRequest):
+async def ask_question(request: AskRequest, user_id: str = Depends(get_user_id)):
     """Main endpoint: ask a question in natural language."""
-    result = await gateway_service.ask(request.question)
+    result = await gateway_service.ask(request.question, connection_id=request.connection_id, user_id=user_id)
     return AskResponse(
         success=result.success,
         sql_query=result.sql_query,
@@ -40,9 +40,9 @@ async def ask_question(request: AskRequest):
 
 
 @router.post("/explain", response_model=ExplainResponse)
-async def explain_sql(request: ExplainRequest):
+async def explain_sql(request: ExplainRequest, user_id: str = Depends(get_user_id)):
     """Explain a SQL query in natural language."""
-    result = await gateway_service.explain(request.sql_query)
+    result = await gateway_service.explain(request.sql_query, connection_id=request.connection_id, user_id=user_id)
     return ExplainResponse(
         success=result.get("success", False),
         explanation=result.get("explanation", ""),
@@ -51,12 +51,14 @@ async def explain_sql(request: ExplainRequest):
 
 
 @router.post("/query/manual", response_model=AskResponse)
-async def manual_query(request: ManualQueryRequest):
+async def manual_query(request: ManualQueryRequest, user_id: str = Depends(get_user_id)):
     """Execute a user-edited SQL query."""
     result = await gateway_service.manual_query(
         sql_query=request.sql_query,
         question=request.question,
         sql_original=request.sql_original,
+        connection_id=request.connection_id,
+        user_id=user_id
     )
     return AskResponse(
         success=result.success,

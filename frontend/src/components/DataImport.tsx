@@ -22,6 +22,7 @@ async function getAuthHeaders(): Promise<Record<string, string>> {
 interface DataImportProps {
   onImportComplete?: (data: any) => void;
   onClose?: () => void;
+  initialConnection?: any;
 }
 
 type DBType = 'postgresql' | 'mysql' | 'mongodb' | 'sqlite' | 'redis';
@@ -289,6 +290,24 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
                     </button>
                   ))}
                 </div>
+              </form>
+            )}
+          </div>
+          
+          <div className="modal-instructions-area">
+            {connParams.db_type === 'mongodb' ? (
+              <div className="instruction-block">
+                <h4><img src="https://upload.wikimedia.org/wikipedia/commons/9/93/MongoDB_Logo.svg" alt="MongoDB" style={{height: 16}}/> MongoDB Atlas</h4>
+                <p>To connect your MongoDB Atlas cluster:</p>
+                <ol style={{ paddingLeft: '16px', fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '16px' }}>
+                  <li>Log in to <strong>MongoDB Atlas</strong></li>
+                  <li>Click <strong>Connect</strong> on your cluster</li>
+                  <li>Choose <strong>Drivers</strong></li>
+                  <li>Copy the provided connection string</li>
+                </ol>
+                <p>Example URI:</p>
+                <pre>mongodb+srv://&lt;username&gt;:&lt;password&gt;@cluster.mongodb.net/test</pre>
+                <a href="https://www.mongodb.com/docs/atlas/tutorial/connect-to-your-cluster/" target="_blank" rel="noreferrer">View Official Guide →</a>
               </div>
 
               {/* Hint for current DB type */}
@@ -523,3 +542,7 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
     </div>
   );
 }
+
+const logger = {
+  error: (...args: any[]) => console.error('[DataImport]', ...args)
+};

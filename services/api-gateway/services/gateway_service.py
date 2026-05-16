@@ -3,10 +3,14 @@
 import logging
 import uuid
 from datetime import datetime, timezone
+from typing import Optional
 import httpx
+
 from core.config import get_settings
 from core.history import history_manager
 from core.kafka_producer import request
+from core.connection_store import connection_store
+from core.encryption import decrypt_value
 from domain.models import GatewayResult
 
 logger = logging.getLogger(__name__)
@@ -14,18 +18,50 @@ settings = get_settings()
 
 
 class GatewayService:
-    """Orchestrates calls between NL2SQL and Query services over Kafka."""
+    """Orchestrates calls between NL2SQL and Query services."""
 
-    async def ask(self, question: str) -> GatewayResult:
+    async def _get_connection_params(self, connection_id: Optional[str], user_id: str) -> Optional[dict]:
+        """Fetch and decrypt connection parameters if connection_id is provided."""
+        if not connection_id:
+            return None
+        
+        conn_info = connection_store.get_connection(connection_id, user_id)
+        if not conn_info:
+            logger.warning(f"Connection {connection_id} not found for user {user_id}")
+            return None
+            
+        try:
+            # Decrypt password
+            password = decrypt_value(conn_info["password_enc"])
+            return {
+                "host": conn_info["host"],
+                "port": conn_info["port"],
+                "database_name": conn_info["database_name"],
+                "username": conn_info["username"],
+                "password": password,
+                "db_type": conn_info.get("db_type", "postgresql")
+            }
+        except Exception as e:
+            logger.error(f"Failed to resolve connection {connection_id}: {e}")
+            return None
+
+    async def ask(self, question: str, connection_id: Optional[str] = None, user_id: str = "public") -> GatewayResult:
         """Full pipeline: NL → SQL → Execute → Response."""
-        logger.info(f"[Gateway] Processing question: '{question}'")
+        logger.info(f"[Gateway] Processing question: '{question}' (connection: {connection_id})")
         correlation_id = str(uuid.uuid4())
+
+        # Resolve connection params
+        connection_params = await self._get_connection_params(connection_id, user_id)
 
         # Step 1: NL2SQL via Kafka
         try:
+            nl2sql_payload = {"correlation_id": correlation_id, "query": question}
+            if connection_params:
+                nl2sql_payload["connection_params"] = connection_params
+                
             nl2sql_data = await request(
                 topic="nl2sql.requests",
-                payload={"correlation_id": correlation_id, "query": question},
+                payload=nl2sql_payload,
                 timeout=60.0,
             )
         except Exception as e:
@@ -48,9 +84,16 @@ class GatewayService:
 
         # Step 2: Execute SQL via Kafka
         try:
+            query_payload = {
+                "correlation_id": correlation_id, 
+                "sql_query": sql_query
+            }
+            if connection_params:
+                query_payload["connection_params"] = connection_params
+
             query_data = await request(
                 topic="query.requests",
-                payload={"correlation_id": correlation_id, "sql_query": sql_query},
+                payload=query_payload,
                 timeout=30.0,
             )
         except Exception as e:
@@ -95,7 +138,7 @@ class GatewayService:
             },
         )
 
-    async def explain(self, sql_query: str) -> dict:
+    async def explain(self, sql_query: str, connection_id: Optional[str] = None, user_id: str = "public") -> dict:
         """Explain a SQL query — still calls NL2SQL via Kafka."""
         correlation_id = str(uuid.uuid4())
         try:
@@ -113,13 +156,23 @@ class GatewayService:
         sql_query: str,
         question: str | None = None,
         sql_original: str | None = None,
+        connection_id: Optional[str] = None,
+        user_id: str = "public"
     ) -> GatewayResult:
         """Execute a user-edited SQL query via the Query service."""
+        
+        # Resolve connection params
+        connection_params = await self._get_connection_params(connection_id, user_id)
+        
         async with httpx.AsyncClient(timeout=60.0) as client:
             try:
+                payload = {"sql_query": sql_query}
+                if connection_params:
+                    payload["connection_params"] = connection_params
+                    
                 query_resp = await client.post(
                     f"{settings.QUERY_SERVICE_URL}/execute",
-                    json={"sql_query": sql_query},
+                    json=payload,
                 )
                 query_data = query_resp.json()
             except Exception as e:

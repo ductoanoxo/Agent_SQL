@@ -18,6 +18,8 @@ import DatabasePreview from '@/components/DatabasePreview';
 import { askQuestion, runManualQuery, createDashboard, listDashboards, updateDashboard, refreshDashboard, getActiveConnection, SavedConnection } from '@/lib/api';
 import { AskResponse, Dashboard, DashboardWidget, WidgetRefreshResult } from '@/types';
 import { createClient } from '@/lib/supabase';
+import { useToast } from '@/context/ToastContext';
+
 
 type AppState = 'idle' | 'loading' | 'success' | 'error';
 
@@ -37,6 +39,8 @@ function formatColumnList(columns: string[], max: number = 6): string {
 export default function HomePage() {
   const router = useRouter();
   const supabase = createClient();
+  const { showToast } = useToast();
+
   const [user, setUser] = useState<any>(null);
   const [authReady, setAuthReady] = useState(false);
   const [state, setState] = useState<AppState>('idle');
@@ -105,6 +109,24 @@ export default function HomePage() {
 
     return () => subscription.unsubscribe();
   }, [supabase]);
+
+  useEffect(() => {
+    const handleOpenImport = () => {
+      setEditingConnection(null);
+      setShowImport(true);
+    };
+    const handleEditConnection = (e: any) => {
+      setEditingConnection(e.detail);
+      setShowImport(true);
+    };
+
+    window.addEventListener('open-data-import', handleOpenImport);
+    window.addEventListener('edit-connection', handleEditConnection);
+    return () => {
+      window.removeEventListener('open-data-import', handleOpenImport);
+      window.removeEventListener('edit-connection', handleEditConnection);
+    };
+  }, []);
 
   useEffect(() => {
     const loadDashboards = async () => {
@@ -218,9 +240,12 @@ export default function HomePage() {
         setState('error');
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to connect to the API');
+      const msg = err instanceof Error ? err.message : 'Failed to connect to the API';
+      setError(msg);
+      showToast(msg, 'error');
       setState('error');
     }
+
   }, [authReady, handleAutoSaveToDashboard, router, supabase.auth, user]);
 
   const handleManualRun = useCallback(async (sql: string) => {
@@ -411,11 +436,13 @@ export default function HomePage() {
     const widgets = [...(dashboard?.widgets || []), widget];
     const saved = await persistDashboard(widgets);
     if (saved) {
+      showToast('Dashboard widget saved!', 'success');
       const dataToStore = manualResult?.success ? manualResult : result;
       if (dataToStore?.success) {
         setWidgetData((prev) => ({ ...prev, [widget.id]: dataToStore }));
       }
     }
+
   }, [buildWidget, dashboard, lastQuestion, manualResult, manualSql, persistDashboard, result]);
 
   const activeResult = manualResult || result;

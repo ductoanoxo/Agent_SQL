@@ -14,6 +14,8 @@ class ValidatorAgent:
 
     def __init__(self, llm_client: BaseLLMClient):
         self._llm = llm_client
+        self.prompt_template = VALIDATOR_AGENT_PROMPT
+        self.schema = DATABASE_SCHEMA
 
     def run(self, user_query: str, sql_query: str, explanation: str, schema: str | None = None) -> ValidatorOutput:
         """Validate the generated SQL query."""
@@ -29,12 +31,18 @@ class ValidatorAgent:
         try:
             result = self._llm.generate_json(prompt, temperature=0.1)
             safety = result.get("safety_check", {})
+            corrected_sql = result.get("corrected_sql", sql_query)
+            
+            # Ensure string format
+            if isinstance(corrected_sql, (dict, list)):
+                corrected_sql = json.dumps(corrected_sql)
+                
             output = ValidatorOutput(
                 is_valid=result.get("is_valid", False),
                 is_safe=result.get("is_safe", False),
                 issues=result.get("issues", []),
                 suggestions=result.get("suggestions", []),
-                corrected_sql=result.get("corrected_sql", sql_query),
+                corrected_sql=corrected_sql,
                 corrected_explanation=result.get("corrected_explanation", explanation),
                 safety_check=safety,
             )

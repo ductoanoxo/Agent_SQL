@@ -22,7 +22,7 @@ class DashboardStore:
         self._table = "app_private.dashboards"
 
     @contextmanager
-    def get_connection(self) -> Generator:
+    def db_session(self) -> Generator:
         conn = None
         try:
             conn = psycopg2.connect(self._settings.database_url)
@@ -38,7 +38,7 @@ class DashboardStore:
                 conn.close()
 
     def create_dashboard(self, name: str, owner_id: str, description: str | None, widgets: list[dict[str, Any]]):
-        with self.get_connection() as conn:
+        with self.db_session() as conn:
             with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
                 cur.execute(
                     f"""
@@ -52,7 +52,7 @@ class DashboardStore:
                 return _normalize_row(row)
 
     def get_dashboard(self, dashboard_id: str, owner_id: str):
-        with self.get_connection() as conn:
+        with self.db_session() as conn:
             with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
                 cur.execute(
                     f"""
@@ -66,7 +66,7 @@ class DashboardStore:
                 return _normalize_row(row)
 
     def list_dashboards(self, owner_id: str, limit: int = 20):
-        with self.get_connection() as conn:
+        with self.db_session() as conn:
             with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
                 cur.execute(
                     f"""
@@ -98,7 +98,7 @@ class DashboardStore:
         set_parts.append("updated_at = now()")
         values.append(dashboard_id)
 
-        with self.get_connection() as conn:
+        with self.db_session() as conn:
             with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
                 cur.execute(
                     f"""
