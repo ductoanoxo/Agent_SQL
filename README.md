@@ -179,6 +179,3 @@ docker compose -f docker-compose.test.yml down -v
   </div>
 
 
-
-postgresql://postgres.dfrygylckiuxzmvyvcqv:Bacxiux349@@aws-1-ap-southeast-1.pooler.supabase.com:5432/postgres
-mongodb+srv://toantra141:toantoan123@cnlthd.ijxnmqz.mongodb.net/?appName=CNLTHD

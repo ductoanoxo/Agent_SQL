@@ -676,8 +676,13 @@
   },
   {
     "id": 58,
+<<<<<<< HEAD
     "timestamp": "2026-05-16T08:36:30.672246+00:00",
     "question": "Doanh thu th\u00e1ng n\u00e0y",
+=======
+    "timestamp": "2026-05-16T07:35:56.330422+00:00",
+    "question": "danh s\u00e1ch nh\u00e2n vi\u00ean, xu\u1ea5t ra t\u00ean th\u00f4i",
+>>>>>>> origin/phat22
     "sql_query": "",
     "sql_original": null,
     "explanation": "",
@@ -688,8 +693,13 @@
   },
   {
     "id": 59,
+<<<<<<< HEAD
     "timestamp": "2026-05-16T08:48:19.009484+00:00",
     "question": "cho t\u00f4i danh s\u00e1ch \u0111\u01a1n h\u00e0ng",
+=======
+    "timestamp": "2026-05-16T07:36:21.296646+00:00",
+    "question": "xu\u1ea5t t\u00ean c\u1ee7a t\u1ea5t c\u1ea3 nh\u00e2n vi\u00ean",
+>>>>>>> origin/phat22
     "sql_query": "",
     "sql_original": null,
     "explanation": "",
@@ -700,8 +710,13 @@
   },
   {
     "id": 60,
+<<<<<<< HEAD
     "timestamp": "2026-05-16T08:54:23.577174+00:00",
     "question": "truy v\u1ea5n cho t\u00f4i",
+=======
+    "timestamp": "2026-05-16T07:37:07.986114+00:00",
+    "question": "truy v\u1ea5n cho t\u00f4i t\u00ean c\u1ee7a c\u00e1c nh\u00e2n vi\u00ean",
+>>>>>>> origin/phat22
     "sql_query": "",
     "sql_original": null,
     "explanation": "",
@@ -712,37 +727,13 @@
   },
   {
     "id": 61,
-    "timestamp": "2026-05-16T09:27:54.438059+00:00",
-    "question": "truy v\u1ea5n cho t\u00f4i b\u1ea5t k\u00ec",
-    "sql_query": "",
-    "sql_original": null,
-    "explanation": "",
-    "success": false,
-    "row_count": 0,
-    "duration_ms": 0,
-    "source": "ai"
-  },
-  {
-    "id": 62,
-    "timestamp": "2026-05-16T09:27:58.381010+00:00",
+    "timestamp": "2026-05-16T07:37:22.702609+00:00",
     "question": "truy v\u1ea5n cho t\u00f4i",
-    "sql_query": "",
+    "sql_query": "SELECT * FROM imported_customers_259228be LIMIT 100;",
     "sql_original": null,
-    "explanation": "",
-    "success": false,
-    "row_count": 0,
-    "duration_ms": 0,
-    "source": "ai"
-  },
-  {
-    "id": 63,
-    "timestamp": "2026-05-16T09:34:26.475505+00:00",
-    "question": "truy v\u1ea5n cho t\u00f4i",
-    "sql_query": "",
-    "sql_original": null,
-    "explanation": "",
-    "success": false,
-    "row_count": 0,
+    "explanation": "This query retrieves up to 100 records from the customers table, showing all available information about each customer.",
+    "success": true,
+    "row_count": 8,
     "duration_ms": 0,
     "source": "ai"
   }
