@@ -4,9 +4,11 @@ import React from 'react';
 import Link from 'next/link';
 import { GitFork, MapPin, Mail, Users, ExternalLink, Database, Search, Upload, BarChart3, FileText, BookOpen, Code2, MessageSquare } from 'lucide-react';
 import Image from 'next/image';
+import { useLang } from '@/context/LanguageContext';
 
 export default function Footer() {
   const currentYear = new Date().getFullYear();
+  const { t } = useLang();
 
   return (
     <footer className="site-footer">
@@ -18,9 +20,9 @@ export default function Footer() {
             <Image src="/logo.png" alt="Data Bridge Logo" width={34} height={34} className="hero-logo-img" style={{ marginRight: '10px' }} />
             <span className="footer-logo-text">Data Bridge</span>
           </Link>
-          <span className="footer-tagline">INTELLIGENT DATA PLATFORM</span>
+          <span className="footer-tagline">{t('footer_tagline')}</span>
           <p className="footer-description">
-            An intelligent platform that converts natural language to SQL, enabling rapid data exploration and visual result representation through interactive charts.
+            {t('footer_desc')}
           </p>
           <div className="footer-cta-row">
             <a
@@ -30,41 +32,41 @@ export default function Footer() {
               className="footer-github-btn"
             >
               <GitFork size={16} />
-              GitHub Project
+              {t('footer_github')}
             </a>
             <div className="footer-status-badge">
               <span className="footer-status-dot" />
-              SYSTEM OPERATIONAL
+              {t('footer_status')}
             </div>
           </div>
         </div>
 
         {/* Product Column */}
         <div className="footer-col">
-          <h4 className="footer-col-title">Product</h4>
+          <h4 className="footer-col-title">{t('footer_product')}</h4>
           <ul className="footer-links">
             <li>
               <Link href="/">
                 <Search size={14} />
-                NL2SQL Query
+                {t('footer_nl2sql')}
               </Link>
             </li>
             <li>
               <Link href="/">
                 <Upload size={14} />
-                Data Import
+                {t('footer_import')}
               </Link>
             </li>
             <li>
               <Link href="/">
                 <BarChart3 size={14} />
-                Visualizations
+                {t('footer_viz')}
               </Link>
             </li>
             <li>
               <Link href="/">
                 <Database size={14} />
-                Schema Preview
+                {t('footer_schema')}
               </Link>
             </li>
           </ul>
@@ -72,30 +74,30 @@ export default function Footer() {
 
         {/* Resources Column */}
         <div className="footer-col">
-          <h4 className="footer-col-title">Resources</h4>
+          <h4 className="footer-col-title">{t('footer_resources')}</h4>
           <ul className="footer-links">
             <li>
               <a href="https://github.com" target="_blank" rel="noopener noreferrer">
                 <FileText size={14} />
-                API Docs
+                {t('footer_api')}
               </a>
             </li>
             <li>
               <a href="https://github.com" target="_blank" rel="noopener noreferrer">
                 <BookOpen size={14} />
-                Guides
+                {t('footer_guides')}
               </a>
             </li>
             <li>
               <a href="https://github.com" target="_blank" rel="noopener noreferrer">
                 <Code2 size={14} />
-                Source Code
+                {t('footer_source')}
               </a>
             </li>
             <li>
               <a href="https://github.com" target="_blank" rel="noopener noreferrer">
                 <MessageSquare size={14} />
-                Feedback
+                {t('footer_feedback')}
               </a>
             </li>
           </ul>
@@ -103,7 +105,7 @@ export default function Footer() {
 
         {/* Contact Column */}
         <div className="footer-col">
-          <h4 className="footer-col-title">Contact</h4>
+          <h4 className="footer-col-title">{t('footer_contact')}</h4>
           <ul className="footer-contact-list">
             <li>
               <MapPin size={16} className="footer-contact-icon" />
@@ -121,7 +123,7 @@ export default function Footer() {
             <li>
               <Users size={16} className="footer-contact-icon" />
               <div>
-                <span>Toàn - Phát - Kiệt - Hiệp Team</span>
+                <span>{t('footer_team')}</span>
               </div>
             </li>
           </ul>
@@ -132,7 +134,7 @@ export default function Footer() {
       <div className="footer-bottom">
         <div className="footer-bottom-inner">
           <p className="footer-copyright">
-            © {currentYear} Data Bridge. All rights reserved by Data Bridge Team — Saigon University.
+            {t('footer_rights').replace('{year}', currentYear.toString())}
           </p>
           <div className="footer-tech-stack">
             <span><ExternalLink size={11} /> Next.js & FastAPI</span>

@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState, FormEvent } from 'react';
 import { Loader2, Mic, Square, Check, Zap, Sparkles, Brain, Cpu, MessageSquare, Gauge } from 'lucide-react';
 import { transcribeSpeech } from '@/lib/api';
 import { SpeechModel } from '@/types';
+import { useLang } from '@/context/LanguageContext';
 
 interface HeroSearchInputProps {
   onSubmit: (query: string) => void;
@@ -32,6 +33,7 @@ export default function HeroSearchInput({
   importedTables = [],
   onPreviewClick
 }: HeroSearchInputProps) {
+  const { t } = useLang();
   const [query, setQuery] = useState('');
   const [speechModel, setSpeechModel] = useState<SpeechModel>('whisper-large-v3-turbo');
   const [isRecording, setIsRecording] = useState(false);
@@ -41,9 +43,19 @@ export default function HeroSearchInput({
   const [showModelMenu, setShowModelMenu] = useState(false);
   const connectMenuRef = useRef<HTMLDivElement | null>(null);
   const modelMenuRef = useRef<HTMLDivElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<BlobPart[]>([]);
+
+  // Auto-resize textarea
+  useEffect(() => {
+    const ta = textareaRef.current;
+    if (!ta) return;
+    ta.style.height = 'auto';
+    const newHeight = Math.min(ta.scrollHeight, 160); // max 160px (~4 lines)
+    ta.style.height = `${newHeight}px`;
+  }, [query]);
 
   useEffect(() => {
     return () => {
@@ -68,6 +80,16 @@ export default function HeroSearchInput({
     e.preventDefault();
     if (query.trim() && !isLoading) {
       onSubmit(query.trim());
+    }
+  };
+
+  // Allow Shift+Enter for newlines, Enter to submit
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      if (query.trim() && !isLoading) {
+        onSubmit(query.trim());
+      }
     }
   };
 
@@ -121,32 +143,34 @@ export default function HeroSearchInput({
   };
 
   const modelDetails: Record<SpeechModel, ModelInfo> = {
-    'whisper-large-v3-turbo': { label: 'Groq Turbo', desc: 'Instant & Reliable', provider: 'Groq', icon: <Zap size={18} color="#4ade80" />, isFast: true },
-    'whisper-large-v3': { label: 'Groq Large V3', desc: 'Ultimate Accuracy', provider: 'Groq', icon: <Brain size={18} color="#4f83ff" />, isFast: true },
-    'small': { label: 'Whisper Small', desc: 'Balanced Performance', provider: 'OpenAI', icon: <Gauge size={18} color="#22d3ee" />, isFast: false },
-    'base': { label: 'Whisper Base', desc: 'Standard Light Model', provider: 'OpenAI', icon: <Cpu size={18} color="#94a3b8" />, isFast: false }
+    'whisper-large-v3-turbo': { label: 'Groq Turbo', desc: t('model_turbo_desc'), provider: 'Groq', icon: <Zap size={18} color="#4ade80" />, isFast: true },
+    'whisper-large-v3': { label: 'Groq Large V3', desc: t('model_large_desc'), provider: 'Groq', icon: <Brain size={18} color="#4f83ff" />, isFast: true },
+    'small': { label: 'Whisper Small', desc: t('model_small_desc'), provider: 'OpenAI', icon: <Gauge size={18} color="#22d3ee" />, isFast: false },
+    'base': { label: 'Whisper Base', desc: t('model_base_desc'), provider: 'OpenAI', icon: <Cpu size={18} color="#94a3b8" />, isFast: false }
   };
 
   return (
     <div className="hero-search-box">
       <div className="hero-search-top">
         <div className="hero-credits">
-          <span>60/450 credits</span>
-          <button className="hero-btn-upgrade">Upgrade</button>
+          <span>{t('hero_credits')}</span>
+          <button className="hero-btn-upgrade">{t('hero_upgrade')}</button>
         </div>
         <div className="hero-powered-by">
           <Sparkles size={14} />
-          <span>Powered by AI Architect</span>
+          <span>{t('hero_powered')}</span>
         </div>
       </div>
 
-      <form onSubmit={handleSubmit} className="hero-search-main">
-        <input
-          type="text"
+      <form onSubmit={handleSubmit} className="hero-search-main hero-search-main--textarea">
+        <textarea
+          ref={textareaRef}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Ask any question about your data..."
-          className="hero-input-field"
+          onKeyDown={handleKeyDown}
+          placeholder={t('hero_placeholder')}
+          className="hero-input-field hero-input-textarea"
+          rows={1}
         />
         <button type="submit" className="hero-btn-submit" disabled={isLoading || !query.trim()}>
           {isLoading ? <div className="hero-spinner" /> : <Zap size={20} />}
@@ -166,20 +190,20 @@ export default function HeroSearchInput({
                   <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#22c55e', display: 'inline-block', marginRight: 5 }} />
                   {activeConnectionName}
                 </>
-              ) : 'Connect Data'}
+              ) : t('hero_connect')}
             </button>
             {showConnectMenu && (
               <div className="connect-dropdown">
-                <div className="connect-dropdown-header"><span>Connection Hub</span></div>
+                <div className="connect-dropdown-header"><span>{t('connect_hub')}</span></div>
                 <div className="connect-dropdown-actions">
-                  <button type="button" className="connect-dropdown-item" onClick={() => { setShowConnectMenu(false); onConnectionsClick?.(); }}>Manage Connections</button>
-                  <button type="button" className="connect-dropdown-item" onClick={() => { setShowConnectMenu(false); onConnectClick?.(); }}>Import New Data</button>
+                  <button type="button" className="connect-dropdown-item" onClick={() => { setShowConnectMenu(false); onConnectionsClick?.(); }}>{t('connect_manage')}</button>
+                  <button type="button" className="connect-dropdown-item" onClick={() => { setShowConnectMenu(false); onConnectClick?.(); }}>{t('connect_import')}</button>
                 </div>
               </div>
             )}
           </div>
 
-          <button type="button" className="hero-action-btn" onClick={() => onPreviewClick?.()}>Preview Schema</button>
+          <button type="button" className="hero-action-btn" onClick={() => onPreviewClick?.()}>{t('hero_preview')}</button>
           
           <button
             type="button"
@@ -188,7 +212,7 @@ export default function HeroSearchInput({
             disabled={isLoading || isTranscribing}
           >
             {isTranscribing ? <Loader2 size={15} className="spin-icon" /> : isRecording ? <Square size={15} /> : <Mic size={15} />}
-            {isTranscribing ? 'Transcribing' : isRecording ? 'Stop' : 'Voice'}
+            {isTranscribing ? t('hero_transcribing') : isRecording ? t('hero_stop') : t('hero_voice')}
           </button>
           
           <div style={{ position: 'relative' }} ref={modelMenuRef}>
@@ -204,7 +228,7 @@ export default function HeroSearchInput({
             {showModelMenu && (
               <div className="model-dropdown">
                 <div className="model-dropdown-section">
-                  <div className="model-dropdown-header"><i /> Groq Core</div>
+                  <div className="model-dropdown-header"><i /> {t('model_groq_core')}</div>
                   {(['whisper-large-v3-turbo', 'whisper-large-v3'] as SpeechModel[]).map(val => (
                     <button
                       key={val}
@@ -223,7 +247,7 @@ export default function HeroSearchInput({
                 </div>
 
                 <div className="model-dropdown-section">
-                  <div className="model-dropdown-header"><i /> Standards</div>
+                  <div className="model-dropdown-header"><i /> {t('model_standards')}</div>
                   {(['small', 'base'] as SpeechModel[]).map(val => (
                     <button
                       key={val}
@@ -243,7 +267,7 @@ export default function HeroSearchInput({
             )}
           </div>
         </div>
-        <div className="hero-char-counter">{query.length}/3,000</div>
+        <div className="hero-char-counter">{query.length}{t('hero_char_limit')}</div>
       </div>
       {speechError && <div className="hero-speech-error">{speechError}</div>}
     </div>

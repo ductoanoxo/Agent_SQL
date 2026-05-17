@@ -20,6 +20,7 @@ import { askQuestion, runManualQuery, createDashboard, listDashboards, updateDas
 import { AskResponse, Dashboard, DashboardWidget, WidgetRefreshResult } from '@/types';
 import { createClient } from '@/lib/supabase';
 import { useToast } from '@/context/ToastContext';
+import { useLang } from '@/context/LanguageContext';
 
 
 type AppState = 'idle' | 'loading' | 'success' | 'error';
@@ -41,6 +42,7 @@ export default function HomePage() {
   const router = useRouter();
   const supabase = createClient();
   const { showToast } = useToast();
+  const { t } = useLang();
 
   const [user, setUser] = useState<any>(null);
   const userRef = useRef<any>(null);
@@ -159,31 +161,31 @@ export default function HomePage() {
 
   const handleConnectClick = useCallback(() => {
     if (!userRef.current) {
-      showToast('Vui lòng đăng nhập để sử dụng tính năng này', 'error');
+      showToast(t('toast_login_required'), 'error');
       router.push('/login');
       return;
     }
     setEditingConnection(null);
     setShowImport(true);
-  }, [router, showToast]);
+  }, [router, showToast, t]);
 
   const handleConnectionsClick = useCallback(() => {
     if (!userRef.current) {
-      showToast('Vui lòng đăng nhập để sử dụng tính năng này', 'error');
+      showToast(t('toast_login_required'), 'error');
       router.push('/login');
       return;
     }
     setShowConnections(true);
-  }, [router, showToast]);
+  }, [router, showToast, t]);
 
   const handlePreviewClick = useCallback(() => {
     if (!userRef.current) {
-      showToast('Vui lòng đăng nhập để sử dụng tính năng này', 'error');
+      showToast(t('toast_login_required'), 'error');
       router.push('/login');
       return;
     }
     setShowPreview(prev => !prev);
-  }, [router, showToast]);
+  }, [router, showToast, t]);
 
   const buildWidget = useCallback((sqlSource: string, title: string): DashboardWidget => ({
     id: crypto.randomUUID(),
@@ -271,7 +273,8 @@ export default function HomePage() {
     }, 100);
 
     try {
-      const data = await askQuestion(query);
+      const finalQuery = `${query} ${t('prompt_lang_hint')}`;
+      const data = await askQuestion(finalQuery);
       if (data.success) {
         setResult(data);
         setManualSql(data.sql_query);
@@ -525,17 +528,17 @@ export default function HomePage() {
         <div className="hero-main-content">
           <div className="hero-badge">
             <span className="hero-badge-dark">
-              New
+              {t('hero_badge_new')}
             </span>
-            <span className="hero-badge-text">Discover what's possible</span>
+            <span className="hero-badge-text">{t('hero_badge')}</span>
           </div>
 
           <h1 className="hero-headline">
-            Transform Data Quickly
+            {t('hero_headline')}
           </h1>
 
           <p className="hero-subtitle">
-            Upload your information and get powerful insights right away. Work smarter and achieve goals effortlessly.
+            {t('hero_subtitle')}
           </p>
 
           <HeroSearchInput
@@ -569,11 +572,11 @@ export default function HomePage() {
             {state === 'error' && (
               <div className="card error-card fade-in-up" style={{ animation: 'shake 0.4s ease-out' }}>
                 <div className="card-title" style={{ color: 'var(--accent-error)' }}>
-                  Error
+                  {t('result_error')}
                 </div>
                 <p className="error-message">{error}</p>
                 <button className="retry-btn" onClick={() => setState('idle')} type="button">
-                  ← Try Again
+                  {t('result_retry')}
                 </button>
               </div>
             )}
@@ -602,21 +605,21 @@ export default function HomePage() {
                 {/* Data Table */}
                 {showComparison && (
                   <div className="card fade-in-up">
-                    <div className="card-title">Result Comparison</div>
+                    <div className="card-title">{t('result_comparison')}</div>
                     <div className="comparison-grid">
                       <div>
-                        <div className="comparison-label">AI Result</div>
+                        <div className="comparison-label">{t('result_ai')}</div>
                         <div className="comparison-value">
-                          {result?.data?.row_count ?? 0} rows
+                          {result?.data?.row_count ?? 0} {t('result_rows')}
                         </div>
                         <div className="comparison-sub">
                           {result?.metadata?.duration_ms ?? 0} ms
                         </div>
                       </div>
                       <div>
-                        <div className="comparison-label">Manual Result</div>
+                        <div className="comparison-label">{t('result_manual')}</div>
                         <div className="comparison-value">
-                          {manualResult?.data?.row_count ?? 0} rows
+                          {manualResult?.data?.row_count ?? 0} {t('result_rows')}
                         </div>
                         <div className="comparison-sub">
                           {manualResult?.metadata?.duration_ms ?? 0} ms
@@ -629,17 +632,17 @@ export default function HomePage() {
                     {columnDiff && (
                       <div className="comparison-diff">
                         {columnDiff.added.length === 0 && columnDiff.removed.length === 0 ? (
-                          <div className="comparison-sub">Columns: match</div>
+                          <div className="comparison-sub">{t('result_columns_match')}</div>
                         ) : (
                           <>
                             {columnDiff.added.length > 0 && (
                               <div className="comparison-sub">
-                                Columns added: {formatColumnList(columnDiff.added)}
+                                {t('result_columns_added')}: {formatColumnList(columnDiff.added)}
                               </div>
                             )}
                             {columnDiff.removed.length > 0 && (
                               <div className="comparison-sub">
-                                Columns removed: {formatColumnList(columnDiff.removed)}
+                                {t('result_columns_removed')}: {formatColumnList(columnDiff.removed)}
                               </div>
                             )}
                           </>
