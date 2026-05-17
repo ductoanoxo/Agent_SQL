@@ -4,6 +4,7 @@ import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import VideoBackground from '@/components/VideoBackground';
 import NavBar from '@/components/NavBar';
+import Footer from '@/components/Footer';
 import HeroSearchInput from '@/components/HeroSearchInput';
 import SqlPreview from '@/components/SqlPreview';
 import Explanation from '@/components/Explanation';
@@ -670,6 +671,8 @@ export default function HomePage() {
             )}
           </div>
         )}
+
+        <Footer />
       </div>
     </main>
   );

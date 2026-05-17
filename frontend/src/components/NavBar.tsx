@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { LogOut, User } from 'lucide-react';
+import Image from 'next/image';
 
 interface NavBarProps {
   onConnectClick?: () => void;
@@ -41,6 +42,7 @@ export default function NavBar({ onConnectClick }: NavBarProps) {
       <div className="hero-nav-container">
         {/* Logo */}
         <Link href="/" className="hero-logo" style={{ textDecoration: 'none' }}>
+          <Image src="/logo.png" alt="Data Bridge Logo" width={34} height={34} className="hero-logo-img" />
           Data Bridge
         </Link>
 

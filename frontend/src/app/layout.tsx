@@ -27,7 +27,7 @@ const fustat = Fustat({
 });
 
 export const metadata: Metadata = {
-  title: 'NL2SQL Dashboard — Natural Language to SQL',
+  title: 'Data Bridge',
   description:
     'Convert natural language questions into SQL queries, execute them on PostgreSQL, and visualize results with interactive charts.',
 };
@@ -41,7 +41,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={`${schibsted.variable} ${inter.variable} ${notoSans.variable} ${fustat.variable}`}>
+      <body suppressHydrationWarning className={`${schibsted.variable} ${inter.variable} ${notoSans.variable} ${fustat.variable}`}>
         <ToastProvider>
           {children}
         </ToastProvider>
