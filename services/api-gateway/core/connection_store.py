@@ -121,8 +121,14 @@ class ConnectionStore:
                 )
                 return cur.fetchone() is not None
 
+    _UPDATABLE_FIELDS = {"name", "host", "port", "database_name", "username", "password_enc", "ssl_enabled", "settings"}
+
     def update_connection(self, connection_id: str, owner_id: str, params: dict[str, Any]):
         """Update a connection (only the owner can do this)."""
+        unknown = set(params) - self._UPDATABLE_FIELDS
+        if unknown:
+            raise ValueError(f"Invalid update fields: {unknown}")
+
         with self.db_session() as conn:
             with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
                 # Build dynamic SET clause

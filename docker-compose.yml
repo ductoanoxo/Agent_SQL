@@ -14,6 +14,9 @@ services:
       - SERVICE_HOST=0.0.0.0
       - NL2SQL_SERVICE_URL=http://nl2sql-service:8000
       - WATCHFILES_FORCE_POLLING=true  # Hot reload on Windows/Docker
+      - SUPABASE_URL=https://dfrygylckiuxzmvyvcqv.supabase.co
+      - SUPABASE_SERVICE_ROLE_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRmcnlneWxja2l1eHptdnl2Y3F2Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3NzgxNTAzOCwiZXhwIjoyMDkzMzkxMDM4fQ.Es4Wf5BoUx9myJ02SktDxIhlCDOWWOV1WjfhuJnhnPY
+      - SUPABASE_BUCKET=databridge
     restart: unless-stopped
     volumes:
       - ./services/import-service:/app

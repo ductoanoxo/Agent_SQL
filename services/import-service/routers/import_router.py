@@ -7,6 +7,7 @@ import tempfile
 from fastapi import APIRouter, UploadFile, File, Header
 
 from core.supabase_writer import writer
+from core.storage_writer import storage_writer
 from schemas.import_schemas import (
     TestConnectionRequest, TestConnectionResponse,
     ListSourcesRequest, ListSourcesResponse,
@@ -27,9 +28,10 @@ os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 @router.get("/registry")
 async def list_registry():
-    """Return all previously imported datasets from import_registry."""
-    rows = writer.list_registry()
-    return {"success": True, "registry": rows}
+    """Return all previously imported datasets (storage + legacy PostgreSQL)."""
+    storage_rows = storage_writer.list_registry()
+    legacy_rows = writer.list_registry()
+    return {"success": True, "registry": storage_rows + legacy_rows}
 
 
 @router.post("/test-connection", response_model=TestConnectionResponse)
@@ -124,7 +126,7 @@ async def execute_file_import(request: FileImportRequest, x_user_id: str = Heade
         with open(meta_path, "r", encoding="utf-8") as f:
             original_filename = f.read().strip() or request.file_id
 
-    imported, errors = import_service.import_file(content, original_filename, request.tables)
+    imported, errors = import_service.import_file(content, original_filename, request.tables, user_id=x_user_id)
 
     # Register the entire file as a single scoped data source in saved_connections
     if imported:

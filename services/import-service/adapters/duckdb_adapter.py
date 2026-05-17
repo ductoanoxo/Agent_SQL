@@ -10,7 +10,8 @@ class DuckDBAdapter(BaseAdapter):
 
     def _connect(self):
         if self._conn is None:
-            self._conn = duckdb.connect(self._file_path, read_only=False)
+            # read_only=True prevents file locking conflicts with query-service
+            self._conn = duckdb.connect(self._file_path, read_only=True)
 
     def test_connection(self) -> bool:
         try:
@@ -45,6 +46,40 @@ class DuckDBAdapter(BaseAdapter):
         rows = rel.fetchall()
         columns = [desc[0] for desc in rel.description] if rel.description else []
         return {"columns": columns, "rows": [dict(zip(columns, r)) for r in rows]}
+
+    def generate_mdl(self) -> Dict[str, Any]:
+        """Generate a WrenAI MDL manifest from DuckDB schema."""
+        self._connect()
+        tables_rows = self._conn.execute(
+            "SELECT table_name FROM information_schema.tables WHERE table_schema='main' ORDER BY table_name"
+        ).fetchall()
+
+        models = []
+        for (table_name,) in tables_rows:
+            cols_rows = self._conn.execute(
+                "SELECT column_name, data_type FROM information_schema.columns "
+                "WHERE table_schema='main' AND table_name=? ORDER BY ordinal_position",
+                [table_name],
+            ).fetchall()
+            columns = [
+                {"name": col_name, "type": data_type or "VARCHAR", "isCalculated": False}
+                for col_name, data_type in cols_rows
+            ]
+            models.append({
+                "name": table_name,
+                "tableReference": {"schema": "main", "table": table_name},
+                "columns": columns,
+                "primaryKey": "",
+            })
+
+        return {
+            "catalog": "duckdb",
+            "schema": "main",
+            "models": models,
+            "relationships": [],
+            "views": [],
+            "metrics": [],
+        }
 
     def close(self):
         if self._conn:

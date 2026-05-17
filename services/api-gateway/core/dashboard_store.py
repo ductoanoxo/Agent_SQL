@@ -81,9 +81,15 @@ class DashboardStore:
                 rows = cur.fetchall()
                 return [_normalize_row(row) for row in rows]
 
+    _UPDATABLE_FIELDS = {"name", "description", "widgets"}
+
     def update_dashboard(self, dashboard_id: str, owner_id: str, fields: dict[str, Any]):
         if not fields:
             return self.get_dashboard(dashboard_id, owner_id)
+
+        unknown = set(fields) - self._UPDATABLE_FIELDS
+        if unknown:
+            raise ValueError(f"Invalid update fields: {unknown}")
 
         set_parts = []
         values: list[Any] = []

@@ -27,7 +27,7 @@ interface DataImportProps {
 }
 
 // ── thêm 'supabase' từ archive (connection string only) ──────────────────────
-type DBType = 'postgresql' | 'mysql' | 'mongodb' | 'sqlite' | 'redis' | 'supabase';
+type DBType = 'postgresql' | 'mysql' | 'mongodb' | 'sqlite' | 'redis' | 'supabase' | 'duckdb';
 type Tab = 'local_db' | 'cloud_db' | 'file';
 type Step = 'connect' | 'select' | 'importing' | 'done';
 

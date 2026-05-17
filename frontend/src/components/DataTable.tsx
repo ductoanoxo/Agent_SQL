@@ -37,6 +37,7 @@ export default function DataTable({
   const [sort, setSort] = useState<SortState>(null);
   const [filterColumn, setFilterColumn] = useState(columns[0] || '');
   const [nullFilter, setNullFilter] = useState<NullFilter>('all');
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (!columns.includes(filterColumn)) {
@@ -99,6 +100,8 @@ export default function DataTable({
 
   const copyRows = async () => {
     await navigator.clipboard.writeText(toCsv(columns, filteredRows));
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
   };
 
   return (
@@ -123,12 +126,45 @@ export default function DataTable({
           </div>
         </div>
         <div className="preview-actions">
-          <button className="preview-tool-btn" onClick={copyRows} title="Copy visible rows" style={{ borderRadius: '10px', height: '38px', padding: '0 16px' }}>
-            <Copy size={14} />
-            Copy
+          <button 
+            className="preview-tool-btn hover-lift" 
+            onClick={copyRows} 
+            title="Copy visible rows" 
+            style={{ 
+              borderRadius: '12px', 
+              height: '42px', 
+              padding: '0 18px',
+              background: 'rgba(255, 255, 255, 0.05)',
+              border: '1px solid var(--border-primary)',
+              color: 'var(--text-primary)',
+              fontWeight: 600,
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px'
+            }}
+          >
+            <Copy size={16} color="var(--accent-primary)" />
+            {copied ? 'Copied!' : 'Copy Rows'}
           </button>
-          <button className="preview-tool-btn" onClick={exportCsv} title="Export visible rows as CSV" style={{ borderRadius: '10px', height: '38px', padding: '0 16px', background: 'var(--accent-primary)', color: '#fff', border: 'none' }}>
-            <Download size={14} />
+          <button 
+            className="preview-tool-btn hover-lift" 
+            onClick={exportCsv} 
+            title="Export visible rows as CSV" 
+            style={{ 
+              borderRadius: '12px', 
+              height: '42px', 
+              padding: '0 18px', 
+              background: 'linear-gradient(135deg, var(--accent-primary), var(--accent-secondary))', 
+              color: '#fff', 
+              border: 'none',
+              fontWeight: 700,
+              boxShadow: '0 4px 12px rgba(37, 99, 235, 0.3)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px'
+            }}
+          >
+            <Download size={16} />
             Export CSV
           </button>
         </div>
@@ -170,37 +206,37 @@ export default function DataTable({
       </div>
 
       <div className="preview-toolbar" style={{ 
-        background: 'var(--bg-secondary)', 
-        padding: '16px', 
-        borderRadius: '16px', 
+        background: 'rgba(255, 255, 255, 0.02)', 
+        backdropFilter: 'blur(16px)',
+        padding: '20px', 
+        borderRadius: 'var(--radius-lg)', 
         border: '1px solid var(--border-primary)',
-        boxShadow: 'var(--shadow-sm)',
+        boxShadow: '0 8px 32px rgba(0, 0, 0, 0.1)',
         marginBottom: '20px',
         display: 'flex',
         alignItems: 'center',
-        gap: '16px'
+        gap: '20px'
       }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: 1 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1 }}>
           <div className="preview-search" style={{ 
             flex: 1, 
-            height: '40px', 
-            borderRadius: '12px', 
-            background: 'var(--bg-tertiary)',
+            height: '42px', 
+            borderRadius: '14px', 
+            background: 'var(--bg-secondary)',
             border: '1px solid var(--border-primary)',
-            padding: '0 12px'
+            padding: '0 16px'
           }}>
-            <Search size={16} />
-            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search in preview..." />
+            <Search size={16} color="var(--accent-primary)" style={{ opacity: 0.8 }} />
+            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search in preview..." style={{ fontSize: '14px', fontWeight: 500, background: 'transparent', border: 'none', outline: 'none', color: 'inherit', width: '100%' }} />
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <label className="preview-field" style={{ gap: '8px' }}>
-            <span style={{ fontWeight: 600, color: 'var(--text-secondary)' }}>Limit</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+          <label className="preview-field" style={{ gap: '10px' }}>
+            <span style={{ fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', fontSize: '10px', letterSpacing: '0.05em' }}>Limit</span>
             <select 
               value={limit} 
               onChange={(event) => onLimitChange?.(Number(event.target.value))}
-              style={{ height: '40px', borderRadius: '10px', padding: '0 12px', background: 'var(--bg-tertiary)' }}
             >
               {[10, 50, 100, 500].map((value) => (
                 <option key={value} value={value}>{value}</option>
@@ -208,14 +244,15 @@ export default function DataTable({
             </select>
           </label>
           
-          <div style={{ width: '1px', height: '24px', background: 'var(--border-primary)' }} />
+          <div style={{ width: '1px', height: '28px', background: 'var(--border-primary)', opacity: 0.6 }} />
 
-          <label className="preview-field" style={{ gap: '8px' }}>
-            <Filter size={14} />
+          <label className="preview-field" style={{ gap: '10px' }}>
+            <div style={{ padding: '6px', borderRadius: '8px', background: 'rgba(37, 99, 235, 0.1)', display: 'flex' }}>
+              <Filter size={14} color="var(--accent-primary)" />
+            </div>
             <select 
               value={filterColumn} 
               onChange={(event) => setFilterColumn(event.target.value)}
-              style={{ height: '40px', borderRadius: '10px', padding: '0 12px', background: 'var(--bg-tertiary)' }}
             >
               {columns.map((column) => (
                 <option key={column} value={column}>{column}</option>
@@ -223,15 +260,22 @@ export default function DataTable({
             </select>
           </label>
 
-          <select 
-            value={nullFilter} 
-            onChange={(event) => setNullFilter(event.target.value as NullFilter)}
-            style={{ height: '40px', borderRadius: '10px', padding: '0 12px', background: 'var(--bg-tertiary)', border: '1px solid var(--border-primary)' }}
-          >
-            <option value="all">All Values</option>
-            <option value="only-null">Only Null</option>
-            <option value="not-null">Not Null</option>
-          </select>
+          <label className="preview-field">
+            <select 
+              value={nullFilter} 
+              onChange={(event) => setNullFilter(event.target.value as NullFilter)}
+              style={{ 
+                border: '1px solid var(--accent-primary)',
+                background: 'rgba(37, 99, 235, 0.05)',
+                color: 'var(--text-primary)',
+                fontWeight: 700
+              }}
+            >
+              <option value="all">All Values</option>
+              <option value="only-null">Only Null</option>
+              <option value="not-null">Not Null</option>
+            </select>
+          </label>
         </div>
       </div>
 

@@ -8,6 +8,7 @@ from schemas.query_schemas import QueryExecuteRequest, QueryExecuteResponse, Hea
 from services.query_service import query_service
 from core.active_connection import get_active_connection
 from core.config import get_settings
+from core.database import db_manager
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -34,7 +35,7 @@ async def get_schema(request: SchemaRequest):
 
 @router.post("/execute", response_model=QueryExecuteResponse)
 async def execute_query(request: QueryExecuteRequest):
-    result = query_service.execute(request.sql_query)
+    result = query_service.execute(request.sql_query, request.connection_params)
     return QueryExecuteResponse(
         success=result.success,
         columns=result.columns,
@@ -61,7 +62,7 @@ async def get_schema():
             ]
             schema = await asyncio.to_thread(query_service.db.get_tables_schema, table_names)
             return {"schema": schema}
-        elif db_type in {"postgresql", "mysql", "sqlite"}:
+        elif db_type in {"postgresql", "mysql", "sqlite", "duckdb"}:
             # Semantic Engine: return MDL Manifest directly from DB record
             import json
             mdl_manifest = active.get("mdl_manifest")

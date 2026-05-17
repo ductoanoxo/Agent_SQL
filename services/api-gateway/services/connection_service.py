@@ -53,62 +53,76 @@ class ConnectionService:
             return {"success": False, "error": "Connection not found or access denied"}
 
         try:
-            # Decrypt password
-            password = decrypt_value(conn_info["password_enc"])
-            
+            password = decrypt_value(conn_info["password_enc"]) if conn_info.get("password_enc") else ""
+
             db_type = conn_info.get("db_type", "postgresql")
-            
+
             if db_type == "mongodb":
                 import pymongo
                 import urllib.parse
-                
-                # Always construct the URI dynamically to ensure we use the decrypted password securely
-                enc_user = urllib.parse.quote_plus(conn_info["username"])
+
+                enc_user = urllib.parse.quote_plus(conn_info.get("username") or "")
                 enc_pass = urllib.parse.quote_plus(password)
-                
-                # Use mongodb+srv for Atlas domains
-                is_srv = "mongodb.net" in conn_info['host']
+
+                is_srv = "mongodb.net" in (conn_info.get("host") or "")
                 protocol = "mongodb+srv" if is_srv else "mongodb"
-                
                 uri = f"{protocol}://{enc_user}:{enc_pass}@{conn_info['host']}"
-                
-                # SRV records don't need ports, standard mongodb does
-                if not is_srv and conn_info.get('port'):
+                if not is_srv and conn_info.get("port"):
                     uri += f":{conn_info['port']}"
-                
-                # Append database name
-                db_name = conn_info.get('database_name', '')
-                if db_name and db_name != 'default':
+                db_name = conn_info.get("database_name", "")
+                if db_name and db_name != "default":
                     uri += f"/{db_name}"
                 else:
                     uri += "/"
-                    db_name = "admin" # fallback for ping
-                
-                # For Atlas, authSource=admin is highly recommended
+                    db_name = "admin"
                 uri += "?retryWrites=true&w=majority&authSource=admin"
-                
-                # Test connection using pymongo
                 client = pymongo.MongoClient(uri, serverSelectionTimeoutMS=5000)
-                client.admin.command('ping')
+                client.admin.command("ping")
                 client.close()
                 return {"success": True, "database": db_name}
-            
-            else:
-                # Default PostgreSQL connection
-                target_conn = psycopg2.connect(
-                    host=conn_info["host"],
-                    port=conn_info["port"],
-                    dbname=conn_info["database_name"],
-                    user=conn_info["username"],
+
+            elif db_type == "mysql":
+                import pymysql
+                conn = pymysql.connect(
+                    host=conn_info.get("host", "localhost"),
+                    port=int(conn_info.get("port") or 3306),
+                    database=conn_info.get("database_name", ""),
+                    user=conn_info.get("username", ""),
                     password=password,
-                    connect_timeout=5
+                    connect_timeout=5,
                 )
-                
-                # Simple query to verify
+                conn.close()
+                return {"success": True, "database": conn_info.get("database_name", "")}
+
+            elif db_type in ("sqlite", "duckdb"):
+                db_path = conn_info.get("database_name", "")
+                if not db_path:
+                    return {"success": False, "error": "No file path configured"}
+                if db_type == "duckdb":
+                    import duckdb
+                    c = duckdb.connect(db_path, read_only=True)
+                    c.execute("SELECT 1")
+                    c.close()
+                else:
+                    import sqlite3
+                    c = sqlite3.connect(db_path)
+                    c.execute("SELECT 1")
+                    c.close()
+                return {"success": True, "database": db_path}
+
+            else:
+                # PostgreSQL / Supabase
+                target_conn = psycopg2.connect(
+                    host=conn_info.get("host", "localhost"),
+                    port=conn_info.get("port", 5432),
+                    dbname=conn_info.get("database_name", ""),
+                    user=conn_info.get("username", ""),
+                    password=password,
+                    connect_timeout=5,
+                )
                 with target_conn.cursor() as cur:
                     cur.execute("SELECT current_database()")
                     db_name = cur.fetchone()[0]
-                    
                 target_conn.close()
                 return {"success": True, "database": db_name}
                 

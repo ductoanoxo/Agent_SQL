@@ -15,6 +15,10 @@ def register_pending(correlation_id: str, future: asyncio.Future) -> None:
     _pending[correlation_id] = future
 
 
+def unregister_pending(correlation_id: str) -> None:
+    _pending.pop(correlation_id, None)
+
+
 def _resolve(correlation_id: str, data: dict) -> None:
     future = _pending.pop(correlation_id, None)
     if future and not future.done():

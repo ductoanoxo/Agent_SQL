@@ -21,6 +21,7 @@ const DB_TYPES = [
   { value: 'mongodb', label: 'MongoDB', defaultPort: 27017, useUri: true },
   { value: 'redis', label: 'Redis', defaultPort: 6379, useUri: true },
   { value: 'sqlite', label: 'SQLite', defaultPort: 0, useUri: false },
+  { value: 'duckdb', label: 'DuckDB', defaultPort: 0, useUri: false },
 ];
 
 const DB_ICONS: Record<string, string> = {
@@ -29,6 +30,7 @@ const DB_ICONS: Record<string, string> = {
   mongodb: 'https://cdn.jsdelivr.net/gh/devicons/devicon/icons/mongodb/mongodb-original.svg',
   redis: 'https://cdn.jsdelivr.net/gh/devicons/devicon/icons/redis/redis-original.svg',
   sqlite: 'https://cdn.jsdelivr.net/gh/devicons/devicon/icons/sqlite/sqlite-original.svg',
+  duckdb: '/icons/duckdb.png',
   file: "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23818cf8' stroke-width='2'><path d='M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z'/><polyline points='14,2 14,8 20,8'/></svg>",
 };
 
@@ -119,6 +121,8 @@ export default function ConnectionSidebar({ onClose, onActiveChange }: Props) {
   const handleActivate = async (conn: SavedConnection) => {
     try {
       await activateConnection(conn.id);
+      localStorage.setItem('selected_connection_id', conn.id);
+      localStorage.setItem('selected_connection_name', conn.name);
       setConnections(prev => prev.map(c => ({ ...c, is_active: c.id === conn.id })));
       onActiveChange?.({ ...conn, is_active: true });
     } catch (e: any) {
@@ -213,7 +217,7 @@ export default function ConnectionSidebar({ onClose, onActiveChange }: Props) {
                 </div>
               ) : (
                 <>
-                  {form.db_type !== 'sqlite' && (
+                  {form.db_type !== 'sqlite' && form.db_type !== 'duckdb' && (
                     <>
                       <div className="conn-form-row">
                         <label>Host</label>
@@ -226,10 +230,10 @@ export default function ConnectionSidebar({ onClose, onActiveChange }: Props) {
                     </>
                   )}
                   <div className="conn-form-row full">
-                    <label>{form.db_type === 'sqlite' ? 'File path' : form.db_type === 'redis' ? 'DB index' : 'Database Name'}</label>
-                    <input value={form.database_name} onChange={e => setForm(f => ({ ...f, database_name: e.target.value }))} placeholder={form.db_type === 'sqlite' ? '/data/mydb.db' : form.db_type === 'redis' ? '0' : 'mydb'} />
+                    <label>{form.db_type === 'sqlite' ? 'File path' : form.db_type === 'duckdb' ? 'File path' : form.db_type === 'redis' ? 'DB index' : 'Database Name'}</label>
+                    <input value={form.database_name} onChange={e => setForm(f => ({ ...f, database_name: e.target.value }))} placeholder={form.db_type === 'sqlite' ? '/data/mydb.db' : form.db_type === 'duckdb' ? '/data/mydb.duckdb' : form.db_type === 'redis' ? '0' : 'mydb'} />
                   </div>
-                  {form.db_type !== 'sqlite' && form.db_type !== 'redis' && (
+                  {form.db_type !== 'sqlite' && form.db_type !== 'duckdb' && form.db_type !== 'redis' && (
                     <>
                       <div className="conn-form-row">
                         <label>Username</label>

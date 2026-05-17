@@ -1,9 +1,17 @@
 'use client';
 
 import React, { useEffect, useRef, useState, FormEvent } from 'react';
-import { Loader2, Mic, Square, Trash2, UserPlus, Database } from 'lucide-react';
+import { Brain, Check, Cpu, Database, Gauge, Loader2, Mic, Square, Trash2, UserPlus, Zap } from 'lucide-react';
 import { transcribeSpeech } from '@/lib/api';
 import { SpeechModel } from '@/types';
+
+interface ModelInfo {
+  label: string;
+  desc: string;
+  provider: string;
+  icon: React.ReactNode;
+  isFast: boolean;
+}
 
 interface HeroSearchInputProps {
   onSubmit: (query: string) => void;

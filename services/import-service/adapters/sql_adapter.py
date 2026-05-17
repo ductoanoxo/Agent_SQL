@@ -154,6 +154,28 @@ def _parse_insert_rows(text: str) -> List[List[Any]]:
     return rows
 
 
+def _split_col_defs(body: str) -> List[str]:
+    """Split CREATE TABLE body by top-level commas (handles nested parens)."""
+    parts: List[str] = []
+    buf: List[str] = []
+    depth = 0
+    for ch in body:
+        if ch == '(':
+            depth += 1
+            buf.append(ch)
+        elif ch == ')':
+            depth -= 1
+            buf.append(ch)
+        elif ch == ',' and depth == 0:
+            parts.append(''.join(buf))
+            buf = []
+        else:
+            buf.append(ch)
+    if buf:
+        parts.append(''.join(buf))
+    return parts
+
+
 # ── main adapter class ────────────────────────────────────────────────────────
 
 class SQLFileAdapter:
@@ -244,14 +266,17 @@ class SQLFileAdapter:
             'PRIMARY', 'UNIQUE', 'INDEX', 'KEY', 'CONSTRAINT',
             'FOREIGN', 'CHECK', 'FULLTEXT', 'SPATIAL',
         }
-        for line in ''.join(body).split('\n'):
-            line = line.strip().rstrip(',').strip()
-            if not line:
+        body_str = ''.join(body)
+        # Normalise: split by comma at depth-0 so single-line and multi-line both work
+        entries = _split_col_defs(body_str)
+        for entry in entries:
+            entry = entry.strip()
+            if not entry:
                 continue
-            first_word = re.split(r'\s', line)[0].strip('`"[]').upper()
+            first_word = re.split(r'\s', entry)[0].strip('`"[]').upper()
             if first_word in _SKIP:
                 continue
-            cm = re.match(r'`([^`]+)`|"([^"]+)"|(\w+)', line)
+            cm = re.match(r'`([^`]+)`|"([^"]+)"|(\w+)', entry)
             if cm:
                 col = cm.group(1) or cm.group(2) or cm.group(3)
                 if col.upper() not in _SKIP:

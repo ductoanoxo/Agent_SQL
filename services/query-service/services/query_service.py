@@ -8,6 +8,7 @@ from core.errors import map_query_error
 from core.security import validate_sql
 from core.active_connection import get_active_connection, invalidate as invalidate_conn_cache
 from core.external_executor import execute_on_external, is_sql_type
+from core.storage_executor import execute_on_storage
 from domain.models import QueryResult
 import base64
 import json
@@ -23,11 +24,12 @@ class QueryService:
     """Service for validating and executing SQL queries."""
 
     def execute(self, sql: str, connection_params: dict | None = None) -> QueryResult:
-        active = get_active_connection()
+        active = connection_params if connection_params else get_active_connection()
         
-        # 1. Semantic Translation
+        # 1. Semantic Translation (skip for file/duckdb — those use storage/DuckDB execution, not a SQL server)
+        db_type_active = active.get("db_type", "") if active else ""
         mdl_manifest = active.get("mdl_manifest") if active else None
-        if mdl_manifest and SessionContext:
+        if mdl_manifest and SessionContext and db_type_active not in ("file", "duckdb"):
             try:
                 # Format manifest for wren-core (Rust deserialization format expectations)
                 if isinstance(mdl_manifest, str):
@@ -36,9 +38,9 @@ class QueryService:
                 formatted_manifest = _format_manifest_for_wren(mdl_manifest)
                 manifest_json = json.dumps(formatted_manifest)
                 mdl_base64 = base64.b64encode(manifest_json.encode('utf-8')).decode('utf-8')
+                _WREN_TYPE_MAP = {"FILE": "POSTGRES", "SUPABASE": "POSTGRES"}
                 db_type = active.get("db_type", "POSTGRES").upper()
-                if db_type == "FILE":
-                    db_type = "POSTGRES"
+                db_type = _WREN_TYPE_MAP.get(db_type, db_type)
                 ctx = SessionContext(mdl_base64=mdl_base64, data_source=db_type)
                 dialect_sql = ctx.transform_sql(sql)
                 logger.info(f"Translated Semantic SQL to {db_type} Dialect: {dialect_sql}")
@@ -56,7 +58,6 @@ class QueryService:
 
         safe_sql = validation.sanitized_sql
 
-        active = get_active_connection()
         if active and active.get("db_type") == "file":
             return self._exec_imported_scope(safe_sql, active)
         if active and is_sql_type(active.get("db_type", "")):
@@ -114,7 +115,9 @@ class QueryService:
             return QueryResult(success=False, error="Active imported dataset has no table scope.")
 
         referenced_tables = _extract_referenced_tables(sql)
-        out_of_scope = sorted(t for t in referenced_tables if t not in allowed_tables)
+        # Strip any schema prefix (e.g. "storage.table" → "table") before scope check
+        referenced_bare = {t.split(".")[-1] for t in referenced_tables}
+        out_of_scope = sorted(t for t in referenced_bare if t not in allowed_tables)
         if out_of_scope:
             return QueryResult(
                 success=False,
@@ -124,7 +127,25 @@ class QueryService:
                 ),
             )
 
-        return self._exec_supabase(sql)
+        # Try Storage-based execution (DuckDB on Parquet files)
+        try:
+            start = time.perf_counter()
+            result = execute_on_storage(sql, allowed_tables, db_manager._settings.QUERY_MAX_ROWS)
+            duration_ms = int((time.perf_counter() - start) * 1000)
+            return QueryResult(
+                columns=result["columns"],
+                rows=result["rows"],
+                row_count=result["row_count"],
+                duration_ms=duration_ms,
+                truncated=result.get("truncated", False),
+                success=True,
+            )
+        except ValueError:
+            # No storage entries found → fall back to legacy PostgreSQL tables
+            return self._exec_supabase(sql)
+        except Exception as e:
+            logger.error(f"Storage execution failed: {e}")
+            return QueryResult(success=False, error=str(e))
 
     def health_check(self) -> bool:
         return db_manager.test_connection()
@@ -172,12 +193,27 @@ def _extract_referenced_tables(sql: str) -> set[str]:
 
 
 def _add_table_ref(refs: set[str], raw_name: str, cte_names: set[str]) -> None:
+    # Strip alias (e.g. "my_table AS t" → "my_table")
+    raw_name = re.split(r"\s+(?:AS\s+)?\w", raw_name, maxsplit=1, flags=re.IGNORECASE)[0]
     parts = raw_name.replace('"', "").lower().split(".")
-    table = parts[-1]
-    if table not in cte_names:
-        if len(parts) > 1 and parts[-2] != "public":
-            refs.add(".".join(parts[-2:]))
-        else:
+    # Only treat as schema-qualified if exactly 2 parts (schema.table), not column refs
+    if len(parts) == 2 and parts[-2] in ("public", "main", "storage"):
+        # Transparent schema prefixes — record just the bare table name
+        table = parts[-1]
+        if table not in cte_names:
+            refs.add(table)
+    elif len(parts) == 2:
+        table = parts[-1]
+        if table not in cte_names:
+            refs.add(".".join(parts))
+    elif len(parts) == 1:
+        table = parts[0]
+        if table not in cte_names:
+            refs.add(table)
+    # 3+ parts (e.g. catalog.schema.table) — take just table name
+    elif len(parts) >= 3:
+        table = parts[-1]
+        if table not in cte_names:
             refs.add(table)
 
 

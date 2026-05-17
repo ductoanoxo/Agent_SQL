@@ -111,7 +111,14 @@ export default function HomePage() {
       setAuthReady(true);
       if (u) {
         fetchAllConnections();
-        getActiveConnection().then(res => setActiveConnection(res.success ? (res.connection ?? null) : null)).catch(() => { });
+        getActiveConnection().then(res => {
+          const conn = res.success ? (res.connection ?? null) : null;
+          setActiveConnection(conn);
+          if (conn && !localStorage.getItem('selected_connection_id')) {
+            localStorage.setItem('selected_connection_id', conn.id);
+            localStorage.setItem('selected_connection_name', conn.name);
+          }
+        }).catch(() => { });
       }
     });
 
@@ -122,7 +129,14 @@ export default function HomePage() {
       userRef.current = u;
       if (u) {
         fetchAllConnections();
-        getActiveConnection().then(res => setActiveConnection(res.success ? (res.connection ?? null) : null)).catch(() => { });
+        getActiveConnection().then(res => {
+          const conn = res.success ? (res.connection ?? null) : null;
+          setActiveConnection(conn);
+          if (conn && !localStorage.getItem('selected_connection_id')) {
+            localStorage.setItem('selected_connection_id', conn.id);
+            localStorage.setItem('selected_connection_name', conn.name);
+          }
+        }).catch(() => { });
       } else {
         setConnections([]);
         setActiveConnection(null);

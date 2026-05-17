@@ -1,5 +1,7 @@
 import io
+import os
 import json
+import tempfile
 import pandas as pd
 from typing import List, Dict, Any
 from .base import ColumnDef, SourceMeta
@@ -10,8 +12,15 @@ def _safe_col(name: str) -> str:
     return str(name).strip().replace(" ", "_").replace("-", "_").replace(".", "_")
 
 
+def _base_name(filename: str, *suffixes: str) -> str:
+    name = filename
+    for s in suffixes:
+        name = name.removesuffix(s)
+    return name.replace("-", "_").replace(" ", "_").replace(".", "_")
+
+
 class FileAdapter:
-    """Parse CSV, Excel (.xlsx/.xls), JSON, Parquet, SQL dump files into DataFrames."""
+    """Parse CSV, Excel, JSON, Parquet, SQL dump, SQLite and DuckDB files into DataFrames."""
 
     def __init__(self, file_content: bytes, filename: str):
         self._filename = filename.lower()
@@ -20,45 +29,85 @@ class FileAdapter:
         self._parse(file_content)
 
     def _parse(self, content: bytes):
-        if self._filename.endswith(".sql"):
-            self._sql_adapter = SQLFileAdapter(content, self._filename)
+        fn = self._filename
+
+        if fn.endswith(".sql"):
+            self._sql_adapter = SQLFileAdapter(content, fn)
             return
 
-        if self._filename.endswith(".parquet"):
+        if fn.endswith(".parquet"):
             import pyarrow.parquet as pq
-            table = pq.read_table(io.BytesIO(content))
-            df = table.to_pandas()
+            df = pq.read_table(io.BytesIO(content)).to_pandas()
             df.columns = [_safe_col(c) for c in df.columns]
-            name = self._filename.removesuffix(".parquet").replace("-", "_").replace(" ", "_")
-            self._df_map[name] = df
+            self._df_map[_base_name(fn, ".parquet")] = df
 
-        elif self._filename.endswith(".csv"):
+        elif fn.endswith(".csv"):
             df = pd.read_csv(io.BytesIO(content))
             df.columns = [_safe_col(c) for c in df.columns]
-            name = self._filename.removesuffix(".csv").replace("-", "_").replace(" ", "_")
-            self._df_map[name] = df
+            self._df_map[_base_name(fn, ".csv")] = df
 
-        elif self._filename.endswith((".xlsx", ".xls")):
+        elif fn.endswith((".xlsx", ".xls")):
             xl = pd.ExcelFile(io.BytesIO(content))
             for sheet in xl.sheet_names:
                 df = xl.parse(sheet)
                 df.columns = [_safe_col(c) for c in df.columns]
-                safe_name = sheet.replace("-", "_").replace(" ", "_").lower()
-                self._df_map[safe_name] = df
+                self._df_map[sheet.replace("-", "_").replace(" ", "_").lower()] = df
 
-        elif self._filename.endswith(".json"):
+        elif fn.endswith(".json"):
             data = json.loads(content)
             if isinstance(data, list):
                 df = pd.DataFrame(data)
                 df.columns = [_safe_col(c) for c in df.columns]
-                name = self._filename.removesuffix(".json").replace("-", "_").replace(" ", "_")
-                self._df_map[name] = df
+                self._df_map[_base_name(fn, ".json")] = df
             elif isinstance(data, dict):
                 for key, val in data.items():
                     if isinstance(val, list):
                         df = pd.DataFrame(val)
                         df.columns = [_safe_col(c) for c in df.columns]
                         self._df_map[key] = df
+
+        elif fn.endswith((".db", ".sqlite", ".sqlite3")):
+            self._parse_sqlite(content)
+
+        elif fn.endswith(".duckdb"):
+            self._parse_duckdb(content)
+
+    def _parse_sqlite(self, content: bytes):
+        import sqlite3
+        tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".db")
+        try:
+            tmp.write(content)
+            tmp.close()
+            con = sqlite3.connect(tmp.name)
+            tables = [r[0] for r in con.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"
+            ).fetchall()]
+            for table in tables:
+                df = pd.read_sql_query(f'SELECT * FROM "{table}"', con)
+                df.columns = [_safe_col(c) for c in df.columns]
+                self._df_map[_safe_col(table)] = df
+            con.close()
+        finally:
+            os.unlink(tmp.name)
+
+    def _parse_duckdb(self, content: bytes):
+        import duckdb
+        tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".duckdb")
+        try:
+            tmp.write(content)
+            tmp.close()
+            safe_path = tmp.name.replace("\\", "/")
+            con = duckdb.connect(safe_path, read_only=True)
+            tables = [r[0] for r in con.execute(
+                "SELECT table_name FROM information_schema.tables WHERE table_schema='main' ORDER BY table_name"
+            ).fetchall()]
+            for table in tables:
+                df = con.execute(f'SELECT * FROM "{table}"').df()
+                df.columns = [_safe_col(c) for c in df.columns]
+                self._df_map[_safe_col(table)] = df
+            con.close()
+        finally:
+            os.unlink(tmp.name)
 
     def list_sources(self) -> List[SourceMeta]:
         if self._sql_adapter is not None:

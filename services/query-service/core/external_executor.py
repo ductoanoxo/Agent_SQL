@@ -115,7 +115,7 @@ def _exec_duckdb(row: dict, sql: str, max_rows: int) -> dict[str, Any]:
     import duckdb
 
     db_path = row.get("database_name", "") or ":memory:"
-    conn = duckdb.connect(db_path, read_only=False)
+    conn = duckdb.connect(db_path, read_only=True)
     try:
         rel = conn.execute(sql)
         rows = rel.fetchmany(max_rows + 1)
