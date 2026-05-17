@@ -13,16 +13,18 @@ class SavedConnection(BaseModel):
     is_active: bool = False
     created_at: Optional[str] = None
     last_used_at: Optional[str] = None
+    connection_string: Optional[str] = None
 
 
 class CreateConnectionRequest(BaseModel):
     name: str
     db_type: str          # postgresql | mysql | mongodb | sqlite | redis
-    host: str = "localhost"
+    host: Optional[str] = None
     port: Optional[int] = None
     database_name: str = ""
     username: Optional[str] = None
     password: Optional[str] = None
+    connection_string: Optional[str] = None
 
 
 class ConnectionResponse(BaseModel):

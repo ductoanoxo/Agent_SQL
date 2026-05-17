@@ -15,7 +15,8 @@ import DashboardPanel from '@/components/DashboardPanel';
 import DataImport from '@/components/DataImport';
 import ConnectionSidebar from '@/components/ConnectionSidebar';
 import DatabasePreview from '@/components/DatabasePreview';
-import { askQuestion, runManualQuery, createDashboard, listDashboards, updateDashboard, refreshDashboard, getActiveConnection, SavedConnection } from '@/lib/api';
+import ShareConnectionModal from '@/components/ShareConnectionModal';
+import { askQuestion, runManualQuery, createDashboard, listDashboards, updateDashboard, refreshDashboard, getActiveConnection, listConnections, activateConnection, deleteConnection, SavedConnection } from '@/lib/api';
 import { AskResponse, Dashboard, DashboardWidget, WidgetRefreshResult } from '@/types';
 import { createClient } from '@/lib/supabase';
 import { useToast } from '@/context/ToastContext';
@@ -63,16 +64,18 @@ export default function HomePage() {
   const [showConnections, setShowConnections] = useState<boolean>(false);
   const [showPreview, setShowPreview] = useState<boolean>(false);
   const [activeConnection, setActiveConnection] = useState<SavedConnection | null>(null);
+  const [connections, setConnections] = useState<SavedConnection[]>([]);
+  const [shareConnectionId, setShareConnectionId] = useState<string | null>(null);
   const [editingConnection, setEditingConnection] = useState<any>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    try { const s = localStorage.getItem('activeConnection'); if (s) setActiveConnection(JSON.parse(s)); } catch {}
+    try { const s = localStorage.getItem('activeConnection'); if (s) setActiveConnection(JSON.parse(s)); } catch { }
   }, []);
 
   // Persist activeConnection to localStorage whenever it changes
   useEffect(() => {
-    try { localStorage.setItem('activeConnection', JSON.stringify(activeConnection)); } catch {}
+    try { localStorage.setItem('activeConnection', JSON.stringify(activeConnection)); } catch { }
   }, [activeConnection]);
 
   // Check API health on mount
@@ -90,11 +93,13 @@ export default function HomePage() {
     checkHealth();
   }, []);
 
-  // Sync with backend on mount (verify localStorage is still accurate)
-  useEffect(() => {
-    getActiveConnection().then(res => {
-      setActiveConnection(res.success ? (res.connection ?? null) : null);
-    }).catch(() => {});
+  const fetchAllConnections = useCallback(async () => {
+    try {
+      const res = await listConnections();
+      if (res.success && res.connections) {
+        setConnections(res.connections);
+      }
+    } catch { }
   }, []);
 
   useEffect(() => {
@@ -104,6 +109,10 @@ export default function HomePage() {
       setUser(u);
       userRef.current = u;
       setAuthReady(true);
+      if (u) {
+        fetchAllConnections();
+        getActiveConnection().then(res => setActiveConnection(res.success ? (res.connection ?? null) : null)).catch(() => { });
+      }
     });
 
     // Listen for auth changes
@@ -111,10 +120,17 @@ export default function HomePage() {
       const u = session?.user ?? null;
       setUser(u);
       userRef.current = u;
+      if (u) {
+        fetchAllConnections();
+        getActiveConnection().then(res => setActiveConnection(res.success ? (res.connection ?? null) : null)).catch(() => { });
+      } else {
+        setConnections([]);
+        setActiveConnection(null);
+      }
     });
 
     return () => subscription.unsubscribe();
-  }, [supabase]);
+  }, [supabase, fetchAllConnections]);
 
   useEffect(() => {
     const handleOpenImport = () => {
@@ -183,6 +199,40 @@ export default function HomePage() {
     }
     setShowPreview(prev => !prev);
   }, [router, showToast]);
+
+  const handleActivateConnection = useCallback(async (connId: string) => {
+    try {
+      const res = await activateConnection(connId);
+      if (res.success) {
+        fetchAllConnections();
+        getActiveConnection().then(r => {
+          setActiveConnection(r.success ? (r.connection ?? null) : null);
+        });
+      }
+    } catch { }
+  }, [fetchAllConnections]);
+
+  const handleDeleteConnection = useCallback(async (connId: string) => {
+    if (!window.confirm('Are you sure you want to delete this connection?')) return;
+    try {
+      const res = await deleteConnection(connId);
+      if (res.success) {
+        fetchAllConnections();
+        getActiveConnection().then(r => {
+          setActiveConnection(r.success ? (r.connection ?? null) : null);
+        });
+        showToast('Connection deleted', 'success');
+      } else {
+        showToast(res.error || 'Failed to delete connection', 'error');
+      }
+    } catch {
+      showToast('Error deleting connection', 'error');
+    }
+  }, [fetchAllConnections, showToast]);
+
+  const handleShareConnection = useCallback((connId: string) => {
+    setShareConnectionId(connId);
+  }, []);
 
   const buildWidget = useCallback((sqlSource: string, title: string): DashboardWidget => ({
     id: crypto.randomUUID(),
@@ -511,14 +561,23 @@ export default function HomePage() {
               // Refresh active connection in case it changed
               getActiveConnection().then(res => {
                 setActiveConnection(res.success ? (res.connection ?? null) : null);
-              }).catch(() => {});
+              }).catch(() => { });
             }}
           />
         )}
         {showConnections && (
           <ConnectionSidebar
             onClose={() => setShowConnections(false)}
-            onActiveChange={setActiveConnection}
+            onActiveChange={(conn) => {
+              setActiveConnection(conn);
+              fetchAllConnections();
+            }}
+          />
+        )}
+        {shareConnectionId && (
+          <ShareConnectionModal
+            connectionId={shareConnectionId}
+            onClose={() => setShareConnectionId(null)}
           />
         )}
         <div className="hero-main-content">
@@ -544,6 +603,10 @@ export default function HomePage() {
             onConnectionsClick={handleConnectionsClick}
             onPreviewClick={handlePreviewClick}
             activeConnectionName={activeConnection?.name ?? null}
+            connections={connections}
+            onActivateConnection={handleActivateConnection}
+            onDeleteConnection={handleDeleteConnection}
+            onShareConnection={handleShareConnection}
             importedTables={[]}
           />
 

@@ -62,15 +62,14 @@ async def get_schema():
             schema = await asyncio.to_thread(query_service.db.get_tables_schema, table_names)
             return {"schema": schema}
         elif db_type in {"postgresql", "mysql", "sqlite"}:
-            # External DB: fetch schema from import-service (existing behavior)
-            try:
-                async with httpx.AsyncClient(timeout=15.0) as client:
-                    resp = await client.get(f"{get_settings().IMPORT_SERVICE_URL}/connections/schema")
-                    if resp.status_code == 200:
-                        data = resp.json()
-                        return {"schema": data.get("schema", "")}
-            except Exception as e:
-                logger.warning(f"Failed to fetch schema from import-service: {e}")
+            # Semantic Engine: return MDL Manifest directly from DB record
+            import json
+            mdl_manifest = active.get("mdl_manifest")
+            if mdl_manifest:
+                schema_json = json.dumps(mdl_manifest, indent=2) if isinstance(mdl_manifest, dict) else str(mdl_manifest)
+                return {"schema": schema_json}
+            else:
+                return {"schema": "No MDL Manifest found. Please reconnect data source."}
         return {"schema": ""}
     return {"schema": ""}
 

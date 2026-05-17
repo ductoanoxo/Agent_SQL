@@ -6,15 +6,16 @@ FROM python:3.10-slim AS builder
 # Set build-time environment variables
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_DISABLE_PIP_VERSION_CHECK=1
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/
 
 WORKDIR /build
 
-# Optimize: Use Singapore mirrors for faster downloads in SEA (handles both old and new Debian formats)
-RUN sed -i 's/deb.debian.org/mirrors.linode.com/g' /etc/apt/sources.list 2>/dev/null || \
-    sed -i 's/deb.debian.org/mirrors.linode.com/g' /etc/apt/sources.list.d/debian.sources 2>/dev/null || true && \
-    sed -i 's/security.debian.org/mirrors.linode.com/g' /etc/apt/sources.list 2>/dev/null || \
-    sed -i 's/security.debian.org/mirrors.linode.com/g' /etc/apt/sources.list.d/debian.sources 2>/dev/null || true
+# Optimize: Use Aliyun mirrors for faster downloads in SEA (handles both old and new Debian formats)
+RUN sed -i 's/deb.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list 2>/dev/null || \
+    sed -i 's/deb.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list.d/debian.sources 2>/dev/null || true && \
+    sed -i 's/security.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list 2>/dev/null || \
+    sed -i 's/security.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list.d/debian.sources 2>/dev/null || true
 
 # Install system dependencies needed for building (e.g., compilers for psycopg2)
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
@@ -27,12 +28,29 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
+# Define build argument to enable/disable GPU (defaults to true)
+ARG USE_GPU=false
+
 # Install dependencies
 # setuptools required by openai-whisper (uses legacy setup.py with pkg_resources)
 COPY requirements.txt .
+
+# Optimize: If USE_GPU is false, install PyTorch CPU-only first to prevent downloading the 2.6GB GPU version
+RUN --mount=type=cache,target=/root/.cache/pip \
+    if [ "$USE_GPU" = "false" ] || [ "$USE_GPU" = "0" ]; then \
+        echo "Installing CPU-only version of PyTorch..." && \
+        pip install torch --index-url https://download.pytorch.org/whl/cpu; \
+    else \
+        echo "Installing standard GPU version of PyTorch..."; \
+    fi
+
 RUN --mount=type=cache,target=/root/.cache/pip \
     pip install --upgrade setuptools && \
-    pip install -r requirements.txt
+    if [ "$USE_GPU" = "false" ] || [ "$USE_GPU" = "0" ]; then \
+        pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu; \
+    else \
+        pip install -r requirements.txt; \
+    fi
 
 
 # ==========================================
@@ -45,11 +63,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/opt/venv/bin:$PATH"
 
-# Optimize: Use Singapore mirrors for runner stage as well
-RUN sed -i 's/deb.debian.org/mirrors.linode.com/g' /etc/apt/sources.list 2>/dev/null || \
-    sed -i 's/deb.debian.org/mirrors.linode.com/g' /etc/apt/sources.list.d/debian.sources 2>/dev/null || true && \
-    sed -i 's/security.debian.org/mirrors.linode.com/g' /etc/apt/sources.list 2>/dev/null || \
-    sed -i 's/security.debian.org/mirrors.linode.com/g' /etc/apt/sources.list.d/debian.sources 2>/dev/null || true
+# Optimize: Use Aliyun mirrors for runner stage as well
+RUN sed -i 's/deb.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list 2>/dev/null || \
+    sed -i 's/deb.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list.d/debian.sources 2>/dev/null || true && \
+    sed -i 's/security.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list 2>/dev/null || \
+    sed -i 's/security.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list.d/debian.sources 2>/dev/null || true
 
 # Install runtime dependencies (e.g., libpq for psycopg2)
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
@@ -102,10 +120,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/opt/venv/bin:$PATH"
 
-RUN sed -i 's/deb.debian.org/mirrors.linode.com/g' /etc/apt/sources.list 2>/dev/null || \
-    sed -i 's/deb.debian.org/mirrors.linode.com/g' /etc/apt/sources.list.d/debian.sources 2>/dev/null || true && \
-    sed -i 's/security.debian.org/mirrors.linode.com/g' /etc/apt/sources.list 2>/dev/null || \
-    sed -i 's/security.debian.org/mirrors.linode.com/g' /etc/apt/sources.list.d/debian.sources 2>/dev/null || true
+RUN sed -i 's/deb.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list 2>/dev/null || \
+    sed -i 's/deb.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list.d/debian.sources 2>/dev/null || true && \
+    sed -i 's/security.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list 2>/dev/null || \
+    sed -i 's/security.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list.d/debian.sources 2>/dev/null || true
 
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \

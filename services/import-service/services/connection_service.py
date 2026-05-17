@@ -14,10 +14,41 @@ from adapters.sqlite_adapter import SQLiteAdapter
 from adapters.redis_adapter import RedisAdapter
 from adapters.base import BaseAdapter
 from schemas.connection_schemas import SavedConnection
+from urllib.parse import urlparse, unquote
 
 logger = logging.getLogger(__name__)
 
 _SQL_TYPES = {"postgresql", "mysql", "sqlite", "file"}
+
+
+def parse_connection_string(connection_string: str) -> dict:
+    """Parse connection string to retrieve host, port, database, user, password."""
+    if not connection_string:
+        return {}
+    try:
+        parsed = urlparse(connection_string)
+        # Extract username/password
+        username = unquote(parsed.username) if parsed.username else None
+        password = unquote(parsed.password) if parsed.password else None
+        
+        # Extract host/port
+        host = parsed.hostname or "localhost"
+        port = parsed.port
+        
+        # Extract database name / DB index
+        database_name = parsed.path.lstrip("/") if parsed.path else ""
+        if "?" in database_name:
+            database_name = database_name.split("?")[0]
+            
+        return {
+            "host": host,
+            "port": port,
+            "database_name": database_name,
+            "username": username,
+            "password": password,
+        }
+    except Exception:
+        return {}
 
 
 class ConnectionService:
@@ -53,7 +84,8 @@ class ConnectionService:
                         connection_string TEXT,
                         is_active   BOOLEAN DEFAULT false,
                         created_at  TIMESTAMP DEFAULT NOW(),
-                        last_used_at TIMESTAMP
+                        last_used_at TIMESTAMP,
+                        mdl_manifest JSONB
                     )
                 """)
                 cur.execute("""
@@ -70,19 +102,26 @@ class ConnectionService:
                     EXCEPTION WHEN others THEN NULL;
                     END $$;
                 """)
+                cur.execute("""
+                    DO $$ BEGIN
+                        ALTER TABLE public.saved_connections
+                            ADD COLUMN IF NOT EXISTS mdl_manifest JSONB;
+                    EXCEPTION WHEN others THEN NULL;
+                    END $$;
+                """)
             c.commit()
 
     # ── CRUD ─────────────────────────────────────────────────────────────────
 
     def find_by_params(
-        self, user_id: str, db_type: str, host: str, port: Optional[int], database_name: str
+        self, user_id: str, db_type: str, host: Optional[str], port: Optional[int], database_name: str
     ) -> Optional[SavedConnection]:
         """Return existing connection with same db_type/host/port/database for this user, or None."""
         self.ensure_table()
         with self._conn() as c:
             with c.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
                 cur.execute("""
-                    SELECT id,name,db_type,host,port,database_name,username,is_active,created_at,last_used_at
+                    SELECT id,name,db_type,host,port,database_name,username,is_active,created_at,last_used_at,connection_string
                     FROM public.saved_connections
                     WHERE user_id=%s AND db_type=%s AND host=%s
                       AND port IS NOT DISTINCT FROM %s AND database_name=%s
@@ -114,7 +153,7 @@ class ConnectionService:
         with self._conn() as c:
             with c.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
                 cur.execute("""
-                    SELECT id,name,db_type,host,port,database_name,username,is_active,created_at,last_used_at
+                    SELECT id,name,db_type,host,port,database_name,username,is_active,created_at,last_used_at,connection_string
                     FROM public.saved_connections
                     WHERE user_id=%s AND db_type=%s AND name=%s
                     LIMIT 1
@@ -123,20 +162,50 @@ class ConnectionService:
                 return self._to_model(dict(row)) if row else None
 
     def create(
-        self, user_id: str, name: str, db_type: str, host: str, port: Optional[int],
+        self, user_id: str, name: str, db_type: str, host: Optional[str], port: Optional[int],
         database_name: str, username: Optional[str], password: Optional[str],
         connection_string: Optional[str] = None,
     ) -> SavedConnection:
         self.ensure_table()
+        
+        # If connection string is provided, parse it to fill empty fields
+        if connection_string:
+            parsed = parse_connection_string(connection_string)
+            if not host: host = parsed.get("host")
+            if not port: port = parsed.get("port")
+            if not database_name: database_name = parsed.get("database_name") or ""
+            if not username: username = parsed.get("username")
+            if not password: password = parsed.get("password")
+
         conn_id = str(uuid.uuid4())
+        
+        # Try to generate MDL Manifest if the adapter supports it
+        mdl_manifest = None
+        try:
+            adapter = self._make_adapter({
+                "db_type": db_type, "host": host, "port": port,
+                "database_name": database_name, "username": username, "password": password,
+                "connection_string": connection_string,
+            })
+            if hasattr(adapter, 'generate_mdl'):
+                mdl_manifest = adapter.generate_mdl()
+        except Exception as e:
+            logger.error(f"Failed to generate MDL Manifest: {e}")
+        finally:
+            if 'adapter' in locals() and hasattr(adapter, 'close'):
+                adapter.close()
+                
+        import json
+        mdl_json = json.dumps(mdl_manifest) if mdl_manifest else None
+
         with self._conn() as c:
             with c.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
                 cur.execute("""
                     INSERT INTO public.saved_connections
-                        (id, user_id, name, db_type, host, port, database_name, username, password, connection_string)
-                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
-                    RETURNING id,name,db_type,host,port,database_name,username,is_active,created_at
-                """, (conn_id, user_id, name, db_type, host, port, database_name or "", username, password, connection_string))
+                        (id, user_id, name, db_type, host, port, database_name, username, password, connection_string, mdl_manifest)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                    RETURNING id,name,db_type,host,port,database_name,username,is_active,created_at,connection_string
+                """, (conn_id, user_id, name, db_type, host, port, database_name or "", username, password, connection_string, mdl_json))
                 row = dict(cur.fetchone())
             c.commit()
         return self._to_model(row)
@@ -147,7 +216,7 @@ class ConnectionService:
             with c.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
                 cur.execute("""
                     SELECT id,name,db_type,host,port,database_name,username,
-                           is_active,created_at,last_used_at
+                           is_active,created_at,last_used_at,connection_string
                     FROM public.saved_connections
                     WHERE user_id=%s
                     ORDER BY is_active DESC, created_at DESC
@@ -197,7 +266,7 @@ class ConnectionService:
             c.commit()
 
     def get_active_raw(self, user_id: str) -> Optional[dict]:
-        """Return full row including password (internal use only)."""
+        """Return full row including password and mdl_manifest (internal use only)."""
         try:
             self.ensure_table()
             with self._conn() as c:
@@ -232,12 +301,23 @@ class ConnectionService:
         return self._test_row(dict(row))
 
     def test_params(
-        self, db_type: str, host: str, port: Optional[int],
+        self, db_type: str, host: Optional[str], port: Optional[int],
         database_name: str, username: Optional[str], password: Optional[str],
+        connection_string: Optional[str] = None,
     ) -> Tuple[bool, str]:
+        # If connection string is provided, parse it
+        if connection_string:
+            parsed = parse_connection_string(connection_string)
+            if not host: host = parsed.get("host")
+            if not port: port = parsed.get("port")
+            if not database_name: database_name = parsed.get("database_name") or ""
+            if not username: username = parsed.get("username")
+            if not password: password = parsed.get("password")
+
         return self._test_row({
             "db_type": db_type, "host": host, "port": port,
             "database_name": database_name, "username": username, "password": password,
+            "connection_string": connection_string,
         })
 
     # ── Schema ───────────────────────────────────────────────────────────────
@@ -344,6 +424,7 @@ class ConnectionService:
             is_active=bool(row.get("is_active", False)),
             created_at=str(row["created_at"]) if row.get("created_at") else None,
             last_used_at=str(row["last_used_at"]) if row.get("last_used_at") else None,
+            connection_string=row.get("connection_string"),
         )
 
 

@@ -3,8 +3,9 @@
 import json
 import logging
 from core.llm_client import create_llm_client, BaseLLMClient
-from core.prompts import SQL_EXPLAIN_PROMPT
+from core.prompts import SQL_EXPLAIN_PROMPT, DATABASE_SCHEMA, MONGO_VALIDATOR_AGENT_PROMPT
 from core.schema_cache import get_schema
+from core.config import get_settings
 from services.agents.architect_agent import ArchitectAgent
 from services.agents.sql_generator_agent import SQLGeneratorAgent
 from services.agents.validator_agent import ValidatorAgent

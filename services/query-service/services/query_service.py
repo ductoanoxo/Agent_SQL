@@ -9,6 +9,12 @@ from core.security import validate_sql
 from core.active_connection import get_active_connection, invalidate as invalidate_conn_cache
 from core.external_executor import execute_on_external, is_sql_type
 from domain.models import QueryResult
+import base64
+import json
+try:
+    from wren_core import SessionContext
+except ImportError:
+    SessionContext = None
 
 logger = logging.getLogger(__name__)
 
@@ -16,7 +22,27 @@ logger = logging.getLogger(__name__)
 class QueryService:
     """Service for validating and executing SQL queries."""
 
-    def execute(self, sql: str) -> QueryResult:
+    def execute(self, sql: str, connection_params: dict | None = None) -> QueryResult:
+        active = get_active_connection()
+        
+        # 1. Semantic Translation
+        mdl_manifest = active.get("mdl_manifest") if active else None
+        if mdl_manifest and SessionContext:
+            try:
+                manifest_json = json.dumps(mdl_manifest) if isinstance(mdl_manifest, dict) else str(mdl_manifest)
+                mdl_base64 = base64.b64encode(manifest_json.encode('utf-8')).decode('utf-8')
+                db_type = active.get("db_type", "POSTGRES").upper()
+                if db_type == "FILE":
+                    db_type = "POSTGRES"
+                ctx = SessionContext(mdl_base64=mdl_base64, data_source=db_type)
+                dialect_sql = ctx.transform_sql(sql)
+                logger.info(f"Translated Semantic SQL to {db_type} Dialect: {dialect_sql}")
+                sql = dialect_sql
+            except Exception as e:
+                logger.error(f"Semantic translation failed: {e}")
+                return QueryResult(success=False, error=f"Semantic translation error: {e}")
+
+        # 2. Validation
         validation = validate_sql(sql)
         if not validation.is_valid:
             logger.warning(f"SQL validation failed: {validation.error_message}")

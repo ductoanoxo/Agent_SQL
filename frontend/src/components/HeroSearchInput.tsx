@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState, FormEvent } from 'react';
-import { Loader2, Mic, Square } from 'lucide-react';
+import { Loader2, Mic, Square, Trash2, UserPlus, Database } from 'lucide-react';
 import { transcribeSpeech } from '@/lib/api';
 import { SpeechModel } from '@/types';
 
@@ -13,16 +13,24 @@ interface HeroSearchInputProps {
   activeConnectionName?: string | null;
   importedTables?: string[];
   onPreviewClick?: () => void;
+  connections?: any[];
+  onActivateConnection?: (id: string) => void;
+  onDeleteConnection?: (id: string) => void;
+  onShareConnection?: (id: string) => void;
 }
 
-export default function HeroSearchInput({ 
-  onSubmit, 
-  isLoading = false, 
-  onConnectClick, 
-  onConnectionsClick, 
+export default function HeroSearchInput({
+  onSubmit,
+  isLoading = false,
+  onConnectClick,
+  onConnectionsClick,
   activeConnectionName,
   importedTables = [],
-  onPreviewClick
+  onPreviewClick,
+  connections = [],
+  onActivateConnection,
+  onDeleteConnection,
+  onShareConnection
 }: HeroSearchInputProps) {
   const [query, setQuery] = useState('');
   const [speechModel, setSpeechModel] = useState<SpeechModel>('whisper-large-v3-turbo');
@@ -131,7 +139,7 @@ export default function HeroSearchInput({
           <button className="hero-btn-upgrade">Upgrade</button>
         </div>
         <div className="hero-powered-by">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z" /></svg>
           <span>Powered by GPT-4o</span>
         </div>
       </div>
@@ -151,7 +159,7 @@ export default function HeroSearchInput({
           {isLoading ? (
             <div className="hero-spinner"></div>
           ) : (
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 7-7 7 7" /><path d="M12 19V5" /></svg>
           )}
         </button>
       </form>
@@ -178,39 +186,85 @@ export default function HeroSearchInput({
                   <span>Connection Hub</span>
                   {activeConnectionName && (
                     <div className="connect-card-status-dot active"
-                         style={{ background: '#22c55e', width: 8, height: 8 }} />
+                      style={{ background: '#22c55e', width: 8, height: 8 }} />
                   )}
                 </div>
 
-                {/* Active source card or placeholder */}
-                {(activeConnectionName || importedTables.length > 0) ? (
-                  <div className="connect-active-card">
-                    <div className="connect-card-icon">
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg>
-                    </div>
-                    <div className="connect-card-info">
-                      <div className="connect-card-label">Currently Active</div>
-                      <div className="connect-card-title">
-                        {activeConnectionName || 'Supabase (Imported)'}
+                {/* Connection List */}
+                <div className="connect-list-scrollable" style={{ maxHeight: '300px', overflowY: 'auto', paddingRight: '4px' }}>
+                  {connections && connections.length > 0 ? (
+                    connections.map(conn => {
+                      const isActive = conn.is_active;
+                      const typeLabel = (conn.db_type || '').toUpperCase();
+                      return (
+                        <div
+                          key={conn.id}
+                          className={`connect-active-card ${isActive ? 'active' : ''}`}
+                          style={{ cursor: 'pointer', marginBottom: '10px' }}
+                          onClick={() => {
+                            if (!isActive && onActivateConnection) {
+                              onActivateConnection(conn.id);
+                              setShowConnectMenu(false);
+                            }
+                          }}
+                        >
+                          <div className={`connect-card-icon ${isActive ? 'active' : ''}`}>
+                            <Database size={18} />
+                          </div>
+                          
+                          <div className="connect-card-info">
+                            <div className="connect-card-meta">
+                              <span className="connect-card-type-badge">{typeLabel}</span>
+                              {isActive && (
+                                <span className="connect-card-status-pill">
+                                  <span className="pulse-dot" />
+                                  Active
+                                </span>
+                              )}
+                            </div>
+                            <div className="connect-card-title">{conn.name}</div>
+                          </div>
+
+                          <div className="connect-card-actions" onClick={e => e.stopPropagation()}>
+                            <button
+                              type="button"
+                              title="Share Connection"
+                              className="action-icon-btn share"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setShowConnectMenu(false);
+                                onShareConnection?.(conn.id);
+                              }}
+                            >
+                              <UserPlus size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              title="Delete Connection"
+                              className="action-icon-btn delete"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onDeleteConnection?.(conn.id);
+                              }}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })
+                  ) : (
+                    <div className="connect-active-card" style={{ opacity: 0.6, borderStyle: 'dashed', marginBottom: '8px' }}>
+                      <div className="connect-card-icon" style={{ background: 'rgba(255,255,255,0.05)', color: 'rgba(255,255,255,0.3)' }}>
+                        <Database size={20} />
                       </div>
-                      <div className="connect-card-status">
-                        <span className="connect-card-status-text" style={{ fontSize: 10, fontFamily: 'JetBrains Mono' }}>
-                          {activeConnectionName ? 'Direct Connection' : `${importedTables.length} tables available`}
-                        </span>
+                      <div className="connect-card-info">
+                        <div className="connect-card-label">No Active Source</div>
+                        <div className="connect-card-title" style={{ fontSize: 12 }}>Connect to start querying</div>
                       </div>
                     </div>
-                  </div>
-                ) : (
-                  <div className="connect-active-card" style={{ opacity: 0.6, borderStyle: 'dashed' }}>
-                    <div className="connect-card-icon" style={{ background: 'rgba(255,255,255,0.05)', color: 'rgba(255,255,255,0.3)' }}>
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
-                    </div>
-                    <div className="connect-card-info">
-                      <div className="connect-card-label">No Active Source</div>
-                      <div className="connect-card-title" style={{ fontSize: 12 }}>Connect to start querying</div>
-                    </div>
-                  </div>
-                )}
+                  )}
+                </div>
 
                 <div className="connect-dropdown-actions">
 
@@ -219,7 +273,7 @@ export default function HeroSearchInput({
                     className="connect-dropdown-item"
                     onClick={() => { setShowConnectMenu(false); onConnectionsClick?.(); }}
                   >
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" /><circle cx="12" cy="12" r="3" /></svg>
                     Manage Connections
                   </button>
                   <button
@@ -227,7 +281,7 @@ export default function HeroSearchInput({
                     className="connect-dropdown-item"
                     onClick={() => { setShowConnectMenu(false); onConnectClick?.(); }}
                   >
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="17 8 12 3 7 8" /><line x1="12" y1="3" x2="12" y2="15" /></svg>
                     Import New Data
                   </button>
                 </div>
@@ -240,7 +294,7 @@ export default function HeroSearchInput({
             onClick={() => onPreviewClick?.()}
             title="Preview Database Schema"
           >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
             Preview Schema
           </button>
           <button
