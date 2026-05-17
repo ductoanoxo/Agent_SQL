@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  output: "standalone",
   // Enable polling for hot reload to work inside Docker on Windows
   // Without this, Next.js won't detect file changes via WSL2 volume mounts
   // NOTE: Do NOT add turbopack: {} here — it overrides webpack and breaks polling

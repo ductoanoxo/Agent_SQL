@@ -9,6 +9,12 @@ from core.security import validate_sql
 from core.active_connection import get_active_connection, invalidate as invalidate_conn_cache
 from core.external_executor import execute_on_external, is_sql_type
 from domain.models import QueryResult
+import base64
+import json
+try:
+    from wren_core import SessionContext
+except ImportError:
+    SessionContext = None
 
 logger = logging.getLogger(__name__)
 
@@ -16,7 +22,33 @@ logger = logging.getLogger(__name__)
 class QueryService:
     """Service for validating and executing SQL queries."""
 
-    def execute(self, sql: str) -> QueryResult:
+    def execute(self, sql: str, connection_params: dict | None = None) -> QueryResult:
+        active = get_active_connection()
+        
+        # 1. Semantic Translation
+        mdl_manifest = active.get("mdl_manifest") if active else None
+        if mdl_manifest and SessionContext:
+            try:
+                # Format manifest for wren-core (Rust deserialization format expectations)
+                if isinstance(mdl_manifest, str):
+                    mdl_manifest = json.loads(mdl_manifest)
+                
+                formatted_manifest = _format_manifest_for_wren(mdl_manifest)
+                manifest_json = json.dumps(formatted_manifest)
+                mdl_base64 = base64.b64encode(manifest_json.encode('utf-8')).decode('utf-8')
+                db_type = active.get("db_type", "POSTGRES").upper()
+                if db_type == "FILE":
+                    db_type = "POSTGRES"
+                ctx = SessionContext(mdl_base64=mdl_base64, data_source=db_type)
+                dialect_sql = ctx.transform_sql(sql)
+                logger.info(f"Translated Semantic SQL to {db_type} Dialect: {dialect_sql}")
+                sql = dialect_sql
+            except Exception as e:
+                logger.error(f"Semantic translation failed: {e}")
+                return QueryResult(success=False, error=f"Semantic translation error: {e}")
+
+
+        # 2. Validation
         validation = validate_sql(sql)
         if not validation.is_valid:
             logger.warning(f"SQL validation failed: {validation.error_message}")
@@ -147,3 +179,98 @@ def _add_table_ref(refs: set[str], raw_name: str, cte_names: set[str]) -> None:
             refs.add(".".join(parts[-2:]))
         else:
             refs.add(table)
+
+
+def _format_manifest_for_wren(manifest: dict) -> dict:
+    """Format MDL manifest to match wren-core Rust deserialization expectations (camelCase + struct tableReference)."""
+    import copy
+    manifest = copy.deepcopy(manifest)
+
+    # 1. First, separate relationship attributes from physical columns so physical columns are not hidden
+    for m in manifest.get("models", []):
+        new_cols = []
+        for col in m.get("columns", []):
+            if "relationship" in col:
+                cleaned_col = {
+                    "name": col["name"],
+                    "type": col["type"],
+                    "is_calculated": col.get("is_calculated", False)
+                }
+                new_cols.append(cleaned_col)
+            else:
+                new_cols.append(col)
+        m["columns"] = new_cols
+
+    # 2. Add distinct virtual relationship columns to models based on relationships
+    for rel in manifest.get("relationships", []):
+        models_in_rel = rel.get("models", [])
+        if len(models_in_rel) < 2:
+            continue
+        rel_name = rel.get("name")
+        cond = rel.get("condition", "")
+        if "=" not in cond:
+            continue
+        
+        try:
+            parts = cond.split("=")
+            left_side = parts[0].strip().split(".")
+            right_side = parts[1].strip().split(".")
+            if len(left_side) >= 2 and len(right_side) >= 2:
+                fk_model = left_side[0]
+                pk_model = right_side[0]
+                
+                # Add virtual column to fk_model pointing to pk_model
+                for m in manifest.get("models", []):
+                    if m["name"] == fk_model:
+                        if not any(c["name"] == pk_model for c in m["columns"]):
+                            m["columns"].append({
+                                "name": pk_model,
+                                "type": pk_model,
+                                "relationship": rel_name,
+                                "is_calculated": False
+                            })
+                    # Add virtual column to pk_model pointing to fk_model
+                    elif m["name"] == pk_model:
+                        if not any(c["name"] == fk_model for c in m["columns"]):
+                            m["columns"].append({
+                                "name": fk_model,
+                                "type": fk_model,
+                                "relationship": rel_name,
+                                "is_calculated": False
+                            })
+        except Exception:
+            pass
+
+    # 3. Apply camelCase format
+    def convert_to_camel(snake_str):
+        components = snake_str.split('_')
+        return components[0] + ''.join(x.title() for x in components[1:])
+
+    def map_dict_keys(d):
+        if isinstance(d, list):
+            return [map_dict_keys(x) for x in d]
+        if isinstance(d, dict):
+            new_dict = {}
+            for k, v in d.items():
+                new_key = convert_to_camel(k)
+                if k == "schema_name":
+                    new_key = "schema"
+                new_dict[new_key] = map_dict_keys(v)
+            return new_dict
+        return d
+
+    camel_manifest = map_dict_keys(manifest)
+    
+    # 4. Wrap tableReference in struct: {"schema": "...", "table": "..."}
+    for m in camel_manifest.get("models", []):
+        if "tableReference" in m and isinstance(m["tableReference"], str):
+            ref = m["tableReference"]
+            if "." in ref:
+                parts = ref.split(".")
+                m["tableReference"] = {"schema": parts[0], "table": parts[1]}
+            else:
+                m["tableReference"] = {"schema": "public", "table": ref}
+                
+    return camel_manifest
+
+

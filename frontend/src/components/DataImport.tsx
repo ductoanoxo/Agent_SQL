@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { UploadCloud } from 'lucide-react';
 import { createClient } from '@/lib/supabase';
+import { createConnection, activateConnection } from '@/lib/api';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
@@ -26,23 +27,29 @@ interface DataImportProps {
 }
 
 // ── thêm 'supabase' từ archive (connection string only) ──────────────────────
-type DBType = 'postgresql' | 'mysql' | 'mongodb' | 'sqlite' | 'redis' | 'supabase' | 'duckdb';
-type Tab = 'database' | 'file';
+type DBType = 'postgresql' | 'mysql' | 'mongodb' | 'sqlite' | 'redis' | 'supabase';
+type Tab = 'local_db' | 'cloud_db' | 'file';
 type Step = 'connect' | 'select' | 'importing' | 'done';
 
 interface ColumnInfo { name: string; type: string; }
 interface SourceInfo { name: string; estimated_rows?: number; columns: ColumnInfo[]; }
 interface ImportedTable { source: string; destination_table: string; rows_imported: number; }
 
-const DB_TYPES: { value: DBType; label: string; defaultPort: number; icon: string; hint?: string; useUri?: boolean }[] = [
+const LOCAL_DB_TYPES: { value: DBType; label: string; defaultPort: number; icon: string; hint?: string; useUri?: boolean }[] = [
   { value: 'postgresql', label: 'PostgreSQL', defaultPort: 5432,  icon: 'https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/postgresql/postgresql-original.svg' },
   { value: 'mysql',      label: 'MySQL',      defaultPort: 3306,  icon: 'https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/mysql/mysql-original.svg' },
   { value: 'mongodb',    label: 'MongoDB',    defaultPort: 27017, icon: 'https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/mongodb/mongodb-original.svg', useUri: true },
-  { value: 'supabase',   label: 'Supabase',   defaultPort: 5432,  icon: 'https://supabase.com/favicon/favicon-32x32.png', useUri: true },
   { value: 'redis',      label: 'Redis',      defaultPort: 6379,  icon: 'https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/redis/redis-original.svg', hint: 'Database = DB index (0–15)' },
   { value: 'sqlite',     label: 'SQLite',     defaultPort: 0,     icon: 'https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/sqlite/sqlite-original.svg' },
   { value: 'duckdb',     label: 'DuckDB',     defaultPort: 0,     icon: '/icons/duckdb.png' },
 ];
+
+const CLOUD_DB_TYPES: { value: DBType; label: string; defaultPort: number; icon: string; hint?: string; useUri?: boolean }[] = [
+  { value: 'supabase',   label: 'Supabase',   defaultPort: 5432,  icon: 'https://supabase.com/favicon/favicon-32x32.png', useUri: true },
+  { value: 'mongodb',    label: 'MongoDB',    defaultPort: 27017, icon: 'https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/mongodb/mongodb-original.svg', useUri: true },
+];
+
+const ALL_DB_TYPES = [...LOCAL_DB_TYPES, ...CLOUD_DB_TYPES];
 
 const FILE_FORMATS = [
   { label: 'CSV',     icon: 'https://img.icons8.com/color/48/csv.png' },
@@ -53,7 +60,7 @@ const FILE_FORMATS = [
 ];
 
 export default function DataImport({ onImportComplete, onClose }: DataImportProps) {
-  const [tab, setTab]   = useState<Tab>('database');
+  const [tab, setTab]   = useState<Tab>('local_db');
   const [step, setStep] = useState<Step>('connect');
 
   // DB connection
@@ -103,7 +110,7 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
 
   const handleDbTypeChange = (type: DBType) => {
     setDbType(type);
-    const found = DB_TYPES.find(d => d.value === type);
+    const found = ALL_DB_TYPES.find(d => d.value === type);
     if (found && found.defaultPort > 0) setPort(String(found.defaultPort));
     // auto-enable URI mode for types that require it (từ archive)
     setUseUri(found?.useUri ?? false);
@@ -113,6 +120,9 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
   /* ── Step 1: Test connection + list tables ── */
   const handleConnect = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (tab === 'cloud_db') {
+      return handleCloudConnect();
+    }
     setLoading(true);
     setError('');
     try {
@@ -148,6 +158,39 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
       setSources(listData.sources || []);
       setSelected(new Set((listData.sources as SourceInfo[]).map(s => s.name)));
       setStep('select');
+    } catch (err: any) {
+      setError(err.message || 'Network error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCloudConnect = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const backendDbType = dbType === 'supabase' ? 'postgresql' : dbType;
+      const payload: any = {
+        name: connName.trim() || `My ${dbType === 'supabase' ? 'Supabase' : 'MongoDB'} DB`,
+        db_type: backendDbType,
+        host: host || 'localhost',
+        port: port ? Number(port) : null,
+        database_name: database,
+        username: username || null,
+        password: password || null,
+      };
+
+      if (useUri && connectionString) {
+        payload.connection_string = connectionString;
+      }
+
+      const res = await createConnection(payload);
+      if (res.success && res.connection) {
+        await activateConnection(res.connection.id);
+        onImportComplete?.(res); // Notify parent and close
+      } else {
+        setError(res.error || 'Failed to create connection');
+      }
     } catch (err: any) {
       setError(err.message || 'Network error');
     } finally {
@@ -253,9 +296,9 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
 
   /* ------------------------------------------------------------------ */
 
-  const currentSources  = tab === 'database' ? sources      : fileSources;
-  const currentSelected = tab === 'database' ? selected     : fileSelected;
-  const currentSetter   = tab === 'database' ? setSelected  : setFileSelected;
+  const currentSources  = tab === 'local_db' ? sources      : fileSources;
+  const currentSelected = tab === 'local_db' ? selected     : fileSelected;
+  const currentSetter   = tab === 'local_db' ? setSelected  : setFileSelected;
 
   const toggleSource = (name: string) => {
     const next = new Set(currentSelected);
@@ -263,7 +306,7 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
     currentSetter(next);
   };
 
-  const currentDbDef = DB_TYPES.find(d => d.value === dbType);
+  const currentDbDef = ALL_DB_TYPES.find(d => d.value === dbType);
 
   /* ------------------------------------------------------------------ */
 
@@ -289,14 +332,23 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
         {step === 'connect' && (
           <div className="modal-tabs">
             <button
-              className={`modal-tab ${tab === 'database' ? 'active' : ''}`}
-              onClick={() => { setTab('database'); reset(); }}
+              className={`modal-tab ${tab === 'local_db' ? 'active' : ''}`}
+              onClick={() => { reset(); setTab('local_db'); handleDbTypeChange('postgresql'); }}
+              style={{ padding: '8px 12px', fontSize: '13px' }}
             >
-              Database Connection
+              Local Database
+            </button>
+            <button
+              className={`modal-tab ${tab === 'cloud_db' ? 'active' : ''}`}
+              onClick={() => { reset(); setTab('cloud_db'); handleDbTypeChange('supabase'); }}
+              style={{ padding: '8px 12px', fontSize: '13px' }}
+            >
+              Cloud Database
             </button>
             <button
               className={`modal-tab ${tab === 'file' ? 'active' : ''}`}
-              onClick={() => { setTab('file'); reset(); }}
+              onClick={() => { reset(); setTab('file'); }}
+              style={{ padding: '8px 12px', fontSize: '13px' }}
             >
               Upload File
             </button>
@@ -306,14 +358,28 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
         <div className="modal-content">
 
           {/* ══ DATABASE CONNECT ══ */}
-          {tab === 'database' && step === 'connect' && (
+          {(tab === 'local_db' || tab === 'cloud_db') && step === 'connect' && (
             <form className="connection-form" onSubmit={handleConnect}>
+
+              {/* Connection Name (only for Cloud DB as it connects directly) */}
+              {tab === 'cloud_db' && (
+                <div className="form-group full" style={{ marginBottom: 16 }}>
+                  <label>Connection Name <span style={{ color: '#94a3b8', fontWeight: 400 }}>(optional)</span></label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder={`e.g. My ${ALL_DB_TYPES.find(d => d.value === dbType)?.label || 'Database'}`}
+                    value={connName}
+                    onChange={e => setConnName(e.target.value)}
+                  />
+                </div>
+              )}
 
               {/* DB type buttons */}
               <div className="form-group full" style={{ marginBottom: 16 }}>
                 <label>Database Type</label>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
-                  {DB_TYPES.map(d => (
+                  {(tab === 'local_db' ? LOCAL_DB_TYPES : CLOUD_DB_TYPES).map(d => (
                     <button
                       key={d.value} type="button"
                       onClick={() => handleDbTypeChange(d.value)}
@@ -438,7 +504,7 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
                 <button type="submit" className="btn-connect" disabled={loading}>
                   {loading
                     ? <><span className="spinner" /> Connecting…</>
-                    : 'Connect & List Tables'
+                    : (tab === 'cloud_db' ? 'Connect Directly' : 'Connect & List Tables')
                   }
                 </button>
               </div>
@@ -501,7 +567,7 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
                   placeholder={
                     tab === 'file'
                       ? 'e.g. Sales Data Q1'
-                      : `e.g. My ${DB_TYPES.find(d => d.value === dbType)?.label || 'Database'}`
+                      : `e.g. My ${ALL_DB_TYPES.find(d => d.value === dbType)?.label || 'Database'}`
                   }
                   value={connName}
                   onChange={e => setConnName(e.target.value)}
@@ -556,7 +622,7 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
                 </button>
                 <button type="button" className="btn-connect"
                   disabled={currentSelected.size === 0}
-                  onClick={tab === 'database' ? handleImport : handleFileImport}>
+                  onClick={tab === 'local_db' ? handleImport : handleFileImport}>
                   Import {currentSelected.size} table{currentSelected.size !== 1 ? 's' : ''}
                 </button>
               </div>
@@ -594,46 +660,46 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
               <button className="btn-success-action" onClick={onClose}>Continue to Dashboard</button>
             </div>
           )}
-        </div>
 
-        {/* ── thêm từ archive: instructions panel ── */}
-        <div className="modal-instructions-area">
-          {tab === 'database' && step === 'connect' && dbType === 'mongodb' && (
-            <div className="instruction-block">
-              <h4>
-                <img src="https://upload.wikimedia.org/wikipedia/commons/9/93/MongoDB_Logo.svg" alt="MongoDB" style={{ height: 16 }} />
-                {' '}MongoDB Atlas
-              </h4>
-              <p>To connect your MongoDB Atlas cluster:</p>
-              <ol style={{ paddingLeft: '16px', fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '16px' }}>
-                <li>Log in to <strong>MongoDB Atlas</strong></li>
-                <li>Click <strong>Connect</strong> on your cluster</li>
-                <li>Choose <strong>Drivers</strong></li>
-                <li>Copy the provided connection string</li>
-              </ol>
-              <p>Example URI:</p>
-              <pre>mongodb+srv://&lt;username&gt;:&lt;password&gt;@cluster.mongodb.net/test</pre>
-              <a href="https://www.mongodb.com/docs/atlas/tutorial/connect-to-your-cluster/" target="_blank" rel="noreferrer">View Official Guide →</a>
-            </div>
-          )}
-          {tab === 'database' && step === 'connect' && dbType === 'supabase' && (
-            <div className="instruction-block">
-              <h4>
-                <img src="https://supabase.com/favicon/favicon-32x32.png" alt="Supabase" style={{ height: 16 }} />
-                {' '}Supabase
-              </h4>
-              <p>To connect your Supabase project:</p>
-              <ol style={{ paddingLeft: '16px', fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '16px' }}>
-                <li>Go to <strong>Project Settings</strong> → <strong>Database</strong></li>
-                <li>Scroll down to <strong>Connection String</strong></li>
-                <li>Select the <strong>URI</strong> tab</li>
-                <li>Use the <strong>Session Pooler</strong> (port 5432) for IPv4 compatibility</li>
-              </ol>
-              <p>Example URI:</p>
-              <pre>postgresql://postgres:[PASSWORD]@aws-1-ap-southeast-1.pooler.supabase.com:5432/postgres</pre>
-              <a href="https://supabase.com/docs/guides/database/connecting-to-postgres" target="_blank" rel="noreferrer">View Official Guide →</a>
-            </div>
-          )}
+          {/* ── thêm từ archive: instructions panel ── */}
+          <div className="modal-instructions-area">
+            {(tab === 'local_db' || tab === 'cloud_db') && step === 'connect' && dbType === 'mongodb' && (
+              <div className="instruction-block">
+                <h4>
+                  <img src="https://upload.wikimedia.org/wikipedia/commons/9/93/MongoDB_Logo.svg" alt="MongoDB" style={{ height: 16 }} />
+                  {' '}MongoDB Atlas
+                </h4>
+                <p>To connect your MongoDB Atlas cluster:</p>
+                <ol style={{ paddingLeft: '16px', fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '16px' }}>
+                  <li>Log in to <strong>MongoDB Atlas</strong></li>
+                  <li>Click <strong>Connect</strong> on your cluster</li>
+                  <li>Choose <strong>Drivers</strong></li>
+                  <li>Copy the provided connection string</li>
+                </ol>
+                <p>Example URI:</p>
+                <pre>mongodb+srv://&lt;username&gt;:&lt;password&gt;@cluster.mongodb.net/test</pre>
+                <a href="https://www.mongodb.com/docs/atlas/tutorial/connect-to-your-cluster/" target="_blank" rel="noreferrer">View Official Guide →</a>
+              </div>
+            )}
+            {(tab === 'local_db' || tab === 'cloud_db') && step === 'connect' && dbType === 'supabase' && (
+              <div className="instruction-block">
+                <h4>
+                  <img src="https://supabase.com/favicon/favicon-32x32.png" alt="Supabase" style={{ height: 16 }} />
+                  {' '}Supabase
+                </h4>
+                <p>To connect your Supabase project:</p>
+                <ol style={{ paddingLeft: '16px', fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '16px' }}>
+                  <li>Go to <strong>Project Settings</strong> → <strong>Database</strong></li>
+                  <li>Scroll down to <strong>Connection String</strong></li>
+                  <li>Select the <strong>URI</strong> tab</li>
+                  <li>Use the <strong>Session Pooler</strong> (port 5432) for IPv4 compatibility</li>
+                </ol>
+                <p>Example URI:</p>
+                <pre>postgresql://postgres:[PASSWORD]@aws-1-ap-southeast-1.pooler.supabase.com:5432/postgres</pre>
+                <a href="https://supabase.com/docs/guides/database/connecting-to-postgres" target="_blank" rel="noreferrer">View Official Guide →</a>
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="modal-footer">

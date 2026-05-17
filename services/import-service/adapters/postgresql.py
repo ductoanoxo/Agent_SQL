@@ -127,6 +127,101 @@ class PostgreSQLAdapter(BaseAdapter):
             columns = [desc[0] for desc in cur.description] if cur.description else []
             return {"columns": columns, "rows": [dict(r) for r in rows]}
 
+    def generate_mdl(self) -> Dict[str, Any]:
+        """Generate a WrenAI MDL Manifest from the PostgreSQL schema."""
+        self._connect()
+        models = []
+        relationships = []
+        
+        with self._conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            # 1. Fetch tables
+            cur.execute("""
+                SELECT table_name 
+                FROM information_schema.tables 
+                WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+            """)
+            tables = [row['table_name'] for row in cur.fetchall()]
+            
+            # 2. Fetch primary keys
+            cur.execute("""
+                SELECT kcu.table_name, kcu.column_name
+                FROM information_schema.table_constraints tco
+                JOIN information_schema.key_column_usage kcu 
+                  ON kcu.constraint_name = tco.constraint_name 
+                 AND kcu.constraint_schema = tco.constraint_schema
+                WHERE tco.constraint_type = 'PRIMARY KEY' AND tco.table_schema = 'public'
+            """)
+            pks = {}
+            for row in cur.fetchall():
+                pks[row['table_name']] = row['column_name']
+
+            # 3. Build models
+            for table in tables:
+                cols = self._get_columns(table)
+                model_cols = []
+                for c in cols:
+                    model_cols.append({
+                        "name": c.name,
+                        "type": c.type,
+                        "is_calculated": False
+                    })
+                models.append({
+                    "name": table,
+                    "table_reference": table,
+                    "columns": model_cols,
+                    "primary_key": pks.get(table)
+                })
+                
+            # 4. Fetch foreign keys for relationships
+            cur.execute("""
+                SELECT
+                    tc.table_name, 
+                    kcu.column_name, 
+                    ccu.table_name AS foreign_table_name,
+                    ccu.column_name AS foreign_column_name 
+                FROM 
+                    information_schema.table_constraints AS tc 
+                    JOIN information_schema.key_column_usage AS kcu
+                      ON tc.constraint_name = kcu.constraint_name
+                      AND tc.table_schema = kcu.table_schema
+                    JOIN information_schema.constraint_column_usage AS ccu
+                      ON ccu.constraint_name = tc.constraint_name
+                      AND ccu.table_schema = tc.table_schema
+                WHERE tc.constraint_type = 'FOREIGN KEY' AND tc.table_schema='public';
+            """)
+            fks = cur.fetchall()
+            
+            for fk in fks:
+                source_table = fk['table_name']
+                source_col = fk['column_name']
+                target_table = fk['foreign_table_name']
+                target_col = fk['foreign_column_name']
+                
+                rel_name = f"{source_table}_{target_table}"
+                relationships.append({
+                    "name": rel_name,
+                    "models": [source_table, target_table],
+                    "join_type": "many_to_one", # default assumption for standard FKs
+                    "condition": f"{source_table}.{source_col} = {target_table}.{target_col}"
+                })
+                
+                # Assign relationship to column in source model
+                for m in models:
+                    if m["name"] == source_table:
+                        for c in m["columns"]:
+                            if c["name"] == source_col:
+                                c["relationship"] = rel_name
+
+        manifest = {
+            "catalog": "my_catalog",
+            "schema": "public",
+            "data_source": "POSTGRES",
+            "models": models,
+            "relationships": relationships
+        }
+        return manifest
+
     def close(self):
         if self._conn and not self._conn.closed:
             self._conn.close()
+

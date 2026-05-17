@@ -20,8 +20,24 @@ async def list_connections(x_user_id: str = Header(default="public")):
 
 @router.post("", response_model=ConnectionResponse)
 async def create_connection(req: CreateConnectionRequest, x_user_id: str = Header(default="public")):
+    from services.connection_service import parse_connection_string
+    
+    host = req.host
+    port = req.port
+    database_name = req.database_name
+    username = req.username
+    password = req.password
+    
+    if req.connection_string:
+        parsed = parse_connection_string(req.connection_string)
+        if not host: host = parsed.get("host")
+        if not port: port = parsed.get("port")
+        if not database_name: database_name = parsed.get("database_name") or ""
+        if not username: username = parsed.get("username")
+        if not password: password = parsed.get("password")
+
     existing = connection_service.find_by_params(
-        x_user_id, req.db_type, req.host, req.port, req.database_name,
+        x_user_id, req.db_type, host, port, database_name,
     )
     if existing:
         return ConnectionResponse(success=True, connection=existing)
@@ -29,6 +45,7 @@ async def create_connection(req: CreateConnectionRequest, x_user_id: str = Heade
     ok, msg = connection_service.test_params(
         req.db_type, req.host, req.port,
         req.database_name, req.username, req.password,
+        req.connection_string
     )
     if not ok:
         return ConnectionResponse(success=False, error=f"Cannot connect: {msg}")
@@ -36,6 +53,7 @@ async def create_connection(req: CreateConnectionRequest, x_user_id: str = Heade
         conn = connection_service.create(
             x_user_id, req.name, req.db_type, req.host, req.port,
             req.database_name, req.username, req.password,
+            req.connection_string
         )
         return ConnectionResponse(success=True, connection=conn)
     except Exception as e:
