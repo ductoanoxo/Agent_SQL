@@ -453,11 +453,6 @@ export default function HomePage() {
           />
         )}
         <div className="hero-main-content">
-          <div className="hero-orbs">
-            <div className="orb orb-1"></div>
-            <div className="orb orb-2"></div>
-            <div className="orb orb-3"></div>
-          </div>
           <div className="hero-badge">
             <span className="hero-badge-dark">
               New
@@ -466,7 +461,7 @@ export default function HomePage() {
           </div>
 
           <h1 className="hero-headline">
-            <span className="text-gradient-primary">Transform Data</span> <span className="text-gradient-accent">Quickly</span>
+            Transform Data Quickly
           </h1>
 
           <p className="hero-subtitle">

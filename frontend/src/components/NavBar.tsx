@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { LogOut, User, Layers, Zap, Sparkles } from 'lucide-react';
+import { LogOut, User } from 'lucide-react';
 
 interface NavBarProps {
   onConnectClick?: () => void;
@@ -41,23 +41,7 @@ export default function NavBar({ onConnectClick }: NavBarProps) {
       <div className="hero-nav-container">
         {/* Logo */}
         <Link href="/" className="hero-logo" style={{ textDecoration: 'none' }}>
-          <div className="logo-icon-wrapper">
-            <Layers size={22} strokeWidth={2.5} />
-            <Zap 
-              size={14} 
-              fill="currentColor" 
-              style={{ 
-                position: 'absolute', 
-                bottom: '-2px', 
-                right: '-2px', 
-                color: '#ec4899' 
-              }} 
-            />
-            <Sparkles className="logo-sparkle" size={12} style={{ top: '-4px', right: '-4px' }} />
-          </div>
-          <span className="shimmer-text">
-            Data Bridge
-          </span>
+          Data Bridge
         </Link>
 
         {/* Menu Items */}
