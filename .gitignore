@@ -62,3 +62,4 @@ out/
 
 # Project specific
 database/data/
+.claude/worktrees/
