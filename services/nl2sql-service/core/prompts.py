@@ -149,8 +149,9 @@ Generate a Semantic SQL query and respond in EXACTLY this JSON format (no markdo
 8. Handle date/time comparisons correctly.
 9. Always include column aliases for computed fields (e.g., COUNT(*) AS total_orders).
 10. The explanation MUST BE IN VIETNAMESE and should sound like a friendly, conversational chatbot explaining the data to the user.
-11. Use model, column, and relationship names EXACTLY as they appear in the MDL manifest.
-12. Return compact valid JSON. Keep sql_query as a single-line JSON string with escaped characters only.
+11. **GROUP BY Rules**: If the query includes a `GROUP BY` clause, every single column listed in the `SELECT` clause that is not wrapped inside an aggregate function (e.g. `SUM`, `COUNT`, `AVG`, `MAX`, `MIN`) **MUST** be explicitly listed in the `GROUP BY` clause. Do not assume the engine supports primary key functional dependencies; you MUST list all non-aggregated attributes (like `users.name`, `products.name`, `products.category`) in the `GROUP BY` clause if they are selected.
+12. Use model, column, and relationship names EXACTLY as they appear in the MDL manifest.
+13. Return compact valid JSON. Keep sql_query as a single-line JSON string with escaped characters only.
 """
 
 # ============================================================
@@ -205,8 +206,9 @@ Validate the query and respond in EXACTLY this JSON format (no markdown, no code
 3. REJECT queries with suspicious patterns: --, /*, xp_, sp_, LOAD_FILE, INTO OUTFILE
 4. VERIFY the query references only existing models and columns/relationships from the MDL manifest.
 5. Remember this is Semantic SQL, meaning implicit JOINs via dot notation (`Model.Relationship.column`) are VALID.
-6. If issues are found, provide a corrected version
-7. Return compact valid JSON. Keep corrected_sql as a single-line JSON string with escaped characters only.
+6. VERIFY that if the query uses `GROUP BY`, all non-aggregated columns in the `SELECT` clause are strictly listed in the `GROUP BY` clause. If any non-aggregated column in the SELECT is missing from `GROUP BY`, report an issue and fix the query in `corrected_sql` by adding the missing columns to the `GROUP BY` clause.
+7. If issues are found, provide a corrected version
+8. Return compact valid JSON. Keep corrected_sql as a single-line JSON string with escaped characters only.
 """
 
 # ============================================================
