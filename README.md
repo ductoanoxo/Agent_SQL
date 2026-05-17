@@ -23,7 +23,7 @@ Hệ thống bao gồm 4 thành phần chính (Microservices):
 *   **Backend**: Python (FastAPI, Pydantic, Psycopg2).
 *   **Frontend**: Next.js, React, TailwindCSS.
 *   **AI Engine**: OpenRouter (GPT-4o Mini), Google Gemini.
-*   **Database**: Supabase (PostgreSQL) với Connection Pooling.
+*   **Database**: Supabase (PostgreSQL), MySQL, MongoDB, Redis, SQLite, DuckDB với Connection Pooling.
 *   **DevOps**: Docker, Docker Compose (hỗ trợ Hot Reload cho toàn bộ services).
 
 ---
@@ -88,8 +88,9 @@ Mở **http://localhost:3000** → Click **Connect Data Source** → nhập thô
 | **MongoDB** | `test-mongodb` | `27017` | `shopdb` | _(bỏ trống)_ | _(bỏ trống)_ |
 | **Redis** | `test-redis` | `6379` | `0` | _(bỏ trống)_ | _(bỏ trống)_ |
 | **SQLite** | _(bỏ trống)_ | _(bỏ trống)_ | `/data/shopdb.db` | _(bỏ trống)_ | _(bỏ trống)_ |
+| **DuckDB** | _(bỏ trống)_ | _(bỏ trống)_ | `/data/shopdb.duckdb` | _(bỏ trống)_ | _(bỏ trống)_ |
 
-> **Lưu ý SQLite**: `test-sqlite-init` chỉ chạy 1 lần để tạo file DB rồi tự thoát (`Exited 0`) — đây là **bình thường**, không phải lỗi.
+> **Lưu ý SQLite / DuckDB**: Các database dạng file được lưu trong Docker volume `/data`. `test-sqlite-init` và `test-duckdb-init` chỉ chạy 1 lần để tạo file DB rồi tự thoát (`Exited 0`) — đây là **bình thường**, không phải lỗi.
 
 ### Dữ liệu test có sẵn
 
@@ -119,6 +120,8 @@ docker compose -f docker-compose.test.yml down -v
 *   **Multi-Agent Pipeline**: Tách biệt nhiệm vụ giữa việc tạo SQL và thực thi để đảm bảo tính an toàn và chính xác.
 *   **Hot Reload Everywhere**: Mọi thay đổi code ở Backend hay Frontend đều được cập nhật tức thì bên trong Docker container.
 *   **Supabase Integration**: Tối ưu hóa kết nối qua Session Pooler giúp vượt qua rào cản IPv6 trong môi trường Docker.
+*   **Multi-Source Connect**: Hỗ trợ kết nối 6 loại database: PostgreSQL, MySQL, MongoDB, Redis, SQLite và DuckDB.
+*   **DuckDB Support**: Kết nối file-based analytical database DuckDB — lý tưởng cho các tác vụ phân tích dữ liệu tốc độ cao.
 *   **Rich UI/UX**: Giao diện Dashboard cao cấp với khả năng hiển thị kết quả dạng bảng và biểu đồ.
 
 ---

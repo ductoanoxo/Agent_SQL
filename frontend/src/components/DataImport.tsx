@@ -26,7 +26,7 @@ interface DataImportProps {
 }
 
 // ── thêm 'supabase' từ archive (connection string only) ──────────────────────
-type DBType = 'postgresql' | 'mysql' | 'mongodb' | 'sqlite' | 'redis' | 'supabase';
+type DBType = 'postgresql' | 'mysql' | 'mongodb' | 'sqlite' | 'redis' | 'supabase' | 'duckdb';
 type Tab = 'database' | 'file';
 type Step = 'connect' | 'select' | 'importing' | 'done';
 
@@ -41,6 +41,7 @@ const DB_TYPES: { value: DBType; label: string; defaultPort: number; icon: strin
   { value: 'supabase',   label: 'Supabase',   defaultPort: 5432,  icon: 'https://supabase.com/favicon/favicon-32x32.png', useUri: true },
   { value: 'redis',      label: 'Redis',      defaultPort: 6379,  icon: 'https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/redis/redis-original.svg', hint: 'Database = DB index (0–15)' },
   { value: 'sqlite',     label: 'SQLite',     defaultPort: 0,     icon: 'https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/sqlite/sqlite-original.svg' },
+  { value: 'duckdb',     label: 'DuckDB',     defaultPort: 0,     icon: '/icons/duckdb.png' },
 ];
 
 const FILE_FORMATS = [
@@ -378,10 +379,11 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
                 </div>
               ) : (
                 <div className="form-grid">
-                  {dbType === 'sqlite' ? (
+                  {(dbType === 'sqlite' || dbType === 'duckdb') ? (
                     <div className="form-group full">
                       <label>File Path (accessible by import-service container)</label>
-                      <input type="text" className="form-input" placeholder="/data/mydb.db"
+                      <input type="text" className="form-input"
+                        placeholder={dbType === 'duckdb' ? '/data/mydb.duckdb' : '/data/mydb.db'}
                         value={database} onChange={e => setDatabase(e.target.value)} required />
                     </div>
                   ) : (

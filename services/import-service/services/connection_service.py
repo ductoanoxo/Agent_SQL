@@ -12,12 +12,13 @@ from adapters.mysql import MySQLAdapter
 from adapters.mongodb import MongoDBAdapter
 from adapters.sqlite_adapter import SQLiteAdapter
 from adapters.redis_adapter import RedisAdapter
+from adapters.duckdb_adapter import DuckDBAdapter
 from adapters.base import BaseAdapter
 from schemas.connection_schemas import SavedConnection
 
 logger = logging.getLogger(__name__)
 
-_SQL_TYPES = {"postgresql", "mysql", "sqlite", "file"}
+_SQL_TYPES = {"postgresql", "mysql", "sqlite", "duckdb", "file"}
 
 
 class ConnectionService:
@@ -309,6 +310,7 @@ class ConnectionService:
         if t == "mysql":      return MySQLAdapter(h, p, db, u, pw)
         if t == "mongodb":    return MongoDBAdapter(h, p, db, u, pw, connection_string=cs)
         if t == "sqlite":     return SQLiteAdapter(db)
+        if t == "duckdb":     return DuckDBAdapter(db)
         if t == "redis":      return RedisAdapter(h, p, db, u, pw)
         if t == "file":
             settings = get_settings()

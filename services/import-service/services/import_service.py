@@ -10,6 +10,7 @@ from adapters.mysql import MySQLAdapter
 from adapters.mongodb import MongoDBAdapter
 from adapters.sqlite_adapter import SQLiteAdapter
 from adapters.redis_adapter import RedisAdapter
+from adapters.duckdb_adapter import DuckDBAdapter
 from adapters.file_adapter import FileAdapter
 from adapters.base import BaseAdapter
 from core.supabase_writer import writer
@@ -31,6 +32,8 @@ def _build_adapter(
         return MongoDBAdapter(host, port, database, username, password, connection_string)
     elif db_type == DBType.sqlite:
         return SQLiteAdapter(database)
+    elif db_type == DBType.duckdb:
+        return DuckDBAdapter(database)
     elif db_type == DBType.redis:
         return RedisAdapter(host, port, database, username, password)
     raise ValueError(f"Unsupported db_type: {db_type}")

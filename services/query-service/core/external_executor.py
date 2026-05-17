@@ -5,7 +5,7 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-_SQL_TYPES = {"postgresql", "mysql", "sqlite"}
+_SQL_TYPES = {"postgresql", "mysql", "sqlite", "duckdb"}
 
 
 def is_sql_type(db_type: str) -> bool:
@@ -20,6 +20,8 @@ def execute_on_external(conn_row: dict, sql: str, max_rows: int = 1000) -> dict[
         return _exec_mysql(conn_row, sql, max_rows)
     if db_type == "sqlite":
         return _exec_sqlite(conn_row, sql, max_rows)
+    if db_type == "duckdb":
+        return _exec_duckdb(conn_row, sql, max_rows)
     raise ValueError(f"Cannot execute SQL on db_type={db_type!r}")
 
 
@@ -99,6 +101,23 @@ def _exec_sqlite(row: dict, sql: str, max_rows: int) -> dict[str, Any]:
         rows = rows[:max_rows]
         columns = [desc[0] for desc in cur.description] if cur.description else []
         serialized = [_serialize_row(dict(r)) for r in rows]
+        return {"columns": columns, "rows": serialized, "row_count": len(serialized), "truncated": truncated}
+    finally:
+        conn.close()
+
+
+def _exec_duckdb(row: dict, sql: str, max_rows: int) -> dict[str, Any]:
+    import duckdb
+
+    db_path = row.get("database_name", "") or ":memory:"
+    conn = duckdb.connect(db_path, read_only=False)
+    try:
+        rel = conn.execute(sql)
+        rows = rel.fetchmany(max_rows + 1)
+        truncated = len(rows) > max_rows
+        rows = rows[:max_rows]
+        columns = [desc[0] for desc in rel.description] if rel.description else []
+        serialized = [_serialize_row(dict(zip(columns, r))) for r in rows]
         return {"columns": columns, "rows": serialized, "row_count": len(serialized), "truncated": truncated}
     finally:
         conn.close()

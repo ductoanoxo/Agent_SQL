@@ -61,7 +61,7 @@ async def get_schema():
             ]
             schema = await asyncio.to_thread(query_service.db.get_tables_schema, table_names)
             return {"schema": schema}
-        elif db_type in {"postgresql", "mysql", "sqlite"}:
+        elif db_type in {"postgresql", "mysql", "sqlite", "duckdb"}:
             # External DB: fetch schema from import-service (existing behavior)
             try:
                 async with httpx.AsyncClient(timeout=15.0) as client:

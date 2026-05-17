@@ -103,6 +103,18 @@ services:
     command: python /scripts/create_sqlite_db.py
     restart: "no"
 
+  # DuckDB init — tạo file /data/shopdb.duckdb rồi share volume với import-service
+  # File path để nhập vào UI: /data/shopdb.duckdb
+  test-duckdb-init:
+    image: python:3.11-slim
+    container_name: test-duckdb-init
+    volumes:
+      - sqlite_data:/data
+      - ./scripts:/scripts
+    command: >
+      sh -c "pip install duckdb --quiet && python /scripts/create_duckdb_db.py"
+    restart: "no"
+
 volumes:
   pg_test_data:
   mysql_test_data:

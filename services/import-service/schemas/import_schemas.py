@@ -9,6 +9,7 @@ class DBType(str, Enum):
     mongodb = "mongodb"
     sqlite = "sqlite"
     redis = "redis"
+    duckdb = "duckdb"
 
 
 class ColumnInfo(BaseModel):
