@@ -5,7 +5,7 @@ import httpx
 from fastapi import APIRouter, Depends, UploadFile, File, Request
 from fastapi.responses import JSONResponse
 from core.config import get_settings
-from core.auth import get_optional_user_id as get_user_id
+from core.auth import get_user_id
 
 router = APIRouter(tags=["Import"])
 logger = logging.getLogger(__name__)

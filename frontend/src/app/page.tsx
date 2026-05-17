@@ -42,6 +42,7 @@ export default function HomePage() {
   const { showToast } = useToast();
 
   const [user, setUser] = useState<any>(null);
+  const userRef = useRef<any>(null);
   const [authReady, setAuthReady] = useState(false);
   const [state, setState] = useState<AppState>('idle');
   const [result, setResult] = useState<AskResponse | null>(null);
@@ -99,13 +100,17 @@ export default function HomePage() {
   useEffect(() => {
     // Get initial session
     supabase.auth.getSession().then(({ data: { session } }) => {
-      setUser(session?.user ?? null);
+      const u = session?.user ?? null;
+      setUser(u);
+      userRef.current = u;
       setAuthReady(true);
     });
 
     // Listen for auth changes
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user ?? null);
+      const u = session?.user ?? null;
+      setUser(u);
+      userRef.current = u;
     });
 
     return () => subscription.unsubscribe();
@@ -113,10 +118,18 @@ export default function HomePage() {
 
   useEffect(() => {
     const handleOpenImport = () => {
+      if (!userRef.current) {
+        router.push('/login');
+        return;
+      }
       setEditingConnection(null);
       setShowImport(true);
     };
     const handleEditConnection = (e: any) => {
+      if (!userRef.current) {
+        router.push('/login');
+        return;
+      }
       setEditingConnection(e.detail);
       setShowImport(true);
     };
@@ -142,6 +155,34 @@ export default function HomePage() {
     };
     loadDashboards();
   }, []);
+
+  const handleConnectClick = useCallback(() => {
+    if (!userRef.current) {
+      showToast('Vui lòng đăng nhập để sử dụng tính năng này', 'error');
+      router.push('/login');
+      return;
+    }
+    setEditingConnection(null);
+    setShowImport(true);
+  }, [router, showToast]);
+
+  const handleConnectionsClick = useCallback(() => {
+    if (!userRef.current) {
+      showToast('Vui lòng đăng nhập để sử dụng tính năng này', 'error');
+      router.push('/login');
+      return;
+    }
+    setShowConnections(true);
+  }, [router, showToast]);
+
+  const handlePreviewClick = useCallback(() => {
+    if (!userRef.current) {
+      showToast('Vui lòng đăng nhập để sử dụng tính năng này', 'error');
+      router.push('/login');
+      return;
+    }
+    setShowPreview(prev => !prev);
+  }, [router, showToast]);
 
   const buildWidget = useCallback((sqlSource: string, title: string): DashboardWidget => ({
     id: crypto.randomUUID(),
@@ -499,9 +540,9 @@ export default function HomePage() {
           <HeroSearchInput
             onSubmit={handleSubmit}
             isLoading={state === 'loading'}
-            onConnectClick={() => setShowImport(true)}
-            onConnectionsClick={() => setShowConnections(true)}
-            onPreviewClick={() => setShowPreview(!showPreview)}
+            onConnectClick={handleConnectClick}
+            onConnectionsClick={handleConnectionsClick}
+            onPreviewClick={handlePreviewClick}
             activeConnectionName={activeConnection?.name ?? null}
             importedTables={[]}
           />
