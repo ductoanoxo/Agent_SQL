@@ -21,6 +21,29 @@ async def _process(msg_value: dict, producer: AIOKafkaProducer) -> None:
             sql_query = msg_value.get("sql_query", "")
             explanation = await asyncio.to_thread(nl2sql_service.explain_sql, sql_query)
             response = {"correlation_id": correlation_id, "success": True, "explanation": explanation}
+        elif action == "repair":
+            query = msg_value.get("query", "")
+            failed_sql = msg_value.get("failed_sql", "")
+            error_message = msg_value.get("error_message", "")
+            connection_params = msg_value.get("connection_params")
+            result = await asyncio.to_thread(nl2sql_service.repair_sql, query, failed_sql, error_message, connection_params)
+            response = {
+                "correlation_id": correlation_id,
+                "success": result.success,
+                "sql_query": result.sql_query,
+                "explanation": result.explanation,
+                "selected_tables": result.selected_tables,
+                "intermediate_steps": [
+                    {
+                        "agent": s["agent"],
+                        "input_summary": s["input_summary"],
+                        "output_summary": s["output_summary"],
+                        "raw_output": s.get("raw_output"),
+                    }
+                    for s in result.intermediate_steps
+                ],
+                "error": result.error,
+            }
         else:
             query = msg_value.get("query", "")
             connection_params = msg_value.get("connection_params")
@@ -41,6 +64,7 @@ async def _process(msg_value: dict, producer: AIOKafkaProducer) -> None:
                     for s in result.intermediate_steps
                 ],
                 "error": result.error,
+                "clarification_suggestions": getattr(result, "clarification_suggestions", []),
             }
     except Exception as e:
         logger.error(f"[Kafka Worker] Processing error: {e}")

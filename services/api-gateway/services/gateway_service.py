@@ -18,15 +18,18 @@ settings = get_settings()
 class GatewayService:
     """Orchestrates calls between NL2SQL and Query services."""
 
-    async def _get_connection_params(self, connection_id: Optional[str], user_id: str) -> Optional[dict]:
+    async def _get_connection_params(self, connection_id: Optional[str], user_id: str, user_email: Optional[str] = None) -> Optional[dict]:
         """Fetch connection parameters from import-service (source of truth for active connections)."""
         if not connection_id:
             return None
         try:
+            headers = {"X-User-ID": user_id}
+            if user_email:
+                headers["X-User-Email"] = user_email
             async with httpx.AsyncClient(timeout=5.0) as client:
                 resp = await client.get(
                     f"{settings.IMPORT_SERVICE_URL}/connections/{connection_id}",
-                    headers={"X-User-ID": user_id},
+                    headers=headers,
                 )
                 if resp.status_code != 200:
                     logger.warning(f"Connection {connection_id} not found in import-service")
@@ -49,13 +52,13 @@ class GatewayService:
             logger.error(f"Failed to resolve connection {connection_id}: {e}")
             return None
 
-    async def ask(self, question: str, connection_id: Optional[str] = None, user_id: str = "public") -> GatewayResult:
+    async def ask(self, question: str, connection_id: Optional[str] = None, user_id: str = "public", user_email: Optional[str] = None) -> GatewayResult:
         """Full pipeline: NL → SQL → Execute → Response."""
         logger.info(f"[Gateway] Processing question: '{question}' (connection: {connection_id})")
         correlation_id = str(uuid.uuid4())
 
         # Resolve connection params
-        connection_params = await self._get_connection_params(connection_id, user_id)
+        connection_params = await self._get_connection_params(connection_id, user_id, user_email)
 
         # Step 1: NL2SQL via Kafka
         try:
@@ -86,49 +89,101 @@ class GatewayService:
         selected_tables = nl2sql_data.get("selected_tables", [])
         intermediate_steps = nl2sql_data.get("intermediate_steps", [])
 
-        # Step 2: Execute SQL via Kafka
-        try:
-            query_payload = {
-                "correlation_id": correlation_id, 
-                "sql_query": sql_query
-            }
-            if connection_params:
-                query_payload["connection_params"] = connection_params
+        # Step 2: Execute SQL via Kafka with Self-Repair Loop
+        max_attempts = 3
+        attempt = 1
+        
+        current_sql = sql_query
+        current_explanation = explanation
+        db_error = ""
 
-            query_data = await request(
-                topic="query.requests",
-                payload=query_payload,
-                timeout=30.0,
-            )
-        except Exception as e:
-            logger.error(f"[Gateway] Query service error: {e}")
-            history_manager.log_query(question, sql_query, explanation, False)
-            return GatewayResult(
-                success=False,
-                sql_query=sql_query,
-                explanation=explanation,
-                error=f"Query service unavailable: {e}",
-                metadata={"selected_tables": selected_tables, "intermediate_steps": intermediate_steps},
-            )
+        while attempt <= max_attempts:
+            logger.info(f"[Gateway] Execution attempt {attempt} for SQL: {current_sql[:80]}...")
+            
+            try:
+                query_payload = {
+                    "correlation_id": correlation_id, 
+                    "sql_query": current_sql
+                }
+                if connection_params:
+                    query_payload["connection_params"] = connection_params
+
+                query_data = await request(
+                    topic="query.requests",
+                    payload=query_payload,
+                    timeout=30.0,
+                )
+            except Exception as e:
+                logger.error(f"[Gateway] Query service error: {e}")
+                history_manager.log_query(question, current_sql, current_explanation, False)
+                return GatewayResult(
+                    success=False,
+                    sql_query=current_sql,
+                    explanation=current_explanation,
+                    error=f"Query service unavailable: {e}",
+                    metadata={"selected_tables": selected_tables, "intermediate_steps": intermediate_steps},
+                )
+
+            if query_data.get("success"):
+                logger.info(f"[Gateway] Query execution succeeded on attempt {attempt}!")
+                break
+                
+            db_error = query_data.get("error", "Query execution failed")
+            logger.warning(f"[Gateway] DB Execution Attempt {attempt} failed: {db_error}")
+            
+            if attempt == max_attempts:
+                break
+                
+            logger.info(f"[Gateway] Attempting to self-repair SQL query...")
+            attempt += 1
+            
+            try:
+                repair_payload = {
+                    "correlation_id": correlation_id,
+                    "action": "repair",
+                    "query": question,
+                    "failed_sql": current_sql,
+                    "error_message": db_error,
+                }
+                if connection_params:
+                    repair_payload["connection_params"] = connection_params
+                    
+                repair_res = await request(
+                    topic="nl2sql.requests",
+                    payload=repair_payload,
+                    timeout=45.0,
+                )
+                
+                if repair_res.get("success"):
+                    current_sql = repair_res["sql_query"]
+                    current_explanation = repair_res["explanation"]
+                    if "intermediate_steps" in repair_res:
+                        intermediate_steps.extend(repair_res["intermediate_steps"])
+                else:
+                    logger.warning(f"[Gateway] Self-repair failed: {repair_res.get('error')}")
+                    break
+                    
+            except Exception as e:
+                logger.error(f"[Gateway] Error during self-repair call: {e}")
+                break
 
         if not query_data.get("success"):
-            error = query_data.get("error", "Query execution failed")
-            history_manager.log_query(question, sql_query, explanation, False)
+            history_manager.log_query(question, current_sql, current_explanation, False)
             return GatewayResult(
                 success=False,
-                sql_query=sql_query,
-                explanation=explanation,
-                error=error,
+                sql_query=current_sql,
+                explanation=current_explanation,
+                error=db_error,
                 metadata={"selected_tables": selected_tables, "intermediate_steps": intermediate_steps},
             )
 
         row_count = query_data.get("row_count", 0)
-        history_manager.log_query(question, sql_query, explanation, True, row_count)
+        history_manager.log_query(question, current_sql, current_explanation, True, row_count)
 
         return GatewayResult(
             success=True,
-            sql_query=sql_query,
-            explanation=explanation,
+            sql_query=current_sql,
+            explanation=current_explanation,
             data={
                 "columns": query_data.get("columns", []),
                 "rows": query_data.get("rows", []),
@@ -161,12 +216,13 @@ class GatewayService:
         question: str | None = None,
         sql_original: str | None = None,
         connection_id: Optional[str] = None,
-        user_id: str = "public"
+        user_id: str = "public",
+        user_email: Optional[str] = None
     ) -> GatewayResult:
         """Execute a user-edited SQL query via the Query service."""
         
         # Resolve connection params
-        connection_params = await self._get_connection_params(connection_id, user_id)
+        connection_params = await self._get_connection_params(connection_id, user_id, user_email)
         
         async with httpx.AsyncClient(timeout=60.0) as client:
             try:

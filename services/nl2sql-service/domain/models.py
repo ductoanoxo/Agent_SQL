@@ -34,6 +34,13 @@ class ValidatorOutput:
 
 
 @dataclass
+class GatekeeperOutput:
+    is_clear: bool = True
+    ambiguity_reason: str = "none"
+    clarification_suggestions: list[str] = field(default_factory=list)
+
+
+@dataclass
 class PipelineResult:
     success: bool = False
     sql_query: str = ""
@@ -41,3 +48,5 @@ class PipelineResult:
     selected_tables: list[str] = field(default_factory=list)
     intermediate_steps: list[dict] = field(default_factory=list)
     error: str | None = None
+    clarification_suggestions: list[str] = field(default_factory=list)
+

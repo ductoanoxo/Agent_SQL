@@ -46,6 +46,13 @@ class QueryService:
                 # MySQL doesn't support NULLS FIRST/LAST — strip them
                 if db_type == "MYSQL":
                     dialect_sql = re.sub(r'\s+NULLS\s+(FIRST|LAST)', '', dialect_sql, flags=re.IGNORECASE)
+                
+                # Patch PostgreSQL date/time dialect bugs injected by wren_core Rust engine
+                if "POSTGRES" in db_type:
+                    dialect_sql = re.sub(r'\bcurrent_date\(\)', 'CURRENT_DATE', dialect_sql, flags=re.IGNORECASE)
+                    dialect_sql = re.sub(r'\bcurrent_timestamp\(\)', 'CURRENT_TIMESTAMP', dialect_sql, flags=re.IGNORECASE)
+                    dialect_sql = re.sub(r'\bINTERVAL\s+(\d+)\s+(\w+)\b', r"INTERVAL '\1 \2'", dialect_sql, flags=re.IGNORECASE)
+                    
                 logger.info(f"Translated Semantic SQL to {db_type} Dialect: {dialect_sql}")
                 sql = dialect_sql
             except Exception as e:

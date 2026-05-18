@@ -5,7 +5,7 @@ import httpx
 from fastapi import APIRouter, Depends, UploadFile, File, Request
 from fastapi.responses import JSONResponse
 from core.config import get_settings
-from core.auth import get_user_id
+from core.auth import get_user_id, get_user_email
 
 router = APIRouter(tags=["Import"])
 logger = logging.getLogger(__name__)
@@ -21,14 +21,17 @@ def _conn_url(path: str) -> str:
     return f"{base}/{path}" if path else base
 
 
-def _user_headers(user_id: str) -> dict:
-    return {"X-User-ID": user_id}
+def _user_headers(user_id: str, email: str | None = None) -> dict:
+    headers = {"X-User-ID": user_id}
+    if email:
+        headers["X-User-Email"] = email
+    return headers
 
 
-async def _proxy_get(url: str, user_id: str = "public") -> JSONResponse:
+async def _proxy_get(url: str, user_id: str = "public", email: str | None = None) -> JSONResponse:
     try:
         async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as client:
-            resp = await client.get(url, headers=_user_headers(user_id))
+            resp = await client.get(url, headers=_user_headers(user_id, email))
             return JSONResponse(content=resp.json(), status_code=resp.status_code)
     except httpx.ConnectError:
         return JSONResponse({"success": False, "error": "Import service unavailable"}, status_code=503)
@@ -37,10 +40,10 @@ async def _proxy_get(url: str, user_id: str = "public") -> JSONResponse:
         return JSONResponse({"success": False, "error": str(e)}, status_code=500)
 
 
-async def _proxy_post(url: str, body: dict | None = None, user_id: str = "public") -> JSONResponse:
+async def _proxy_post(url: str, body: dict | None = None, user_id: str = "public", email: str | None = None) -> JSONResponse:
     try:
         async with httpx.AsyncClient(timeout=60.0, follow_redirects=True) as client:
-            resp = await client.post(url, json=body or {}, headers=_user_headers(user_id))
+            resp = await client.post(url, json=body or {}, headers=_user_headers(user_id, email))
             return JSONResponse(content=resp.json(), status_code=resp.status_code)
     except httpx.ConnectError:
         return JSONResponse({"success": False, "error": "Import service unavailable"}, status_code=503)
@@ -49,16 +52,17 @@ async def _proxy_post(url: str, body: dict | None = None, user_id: str = "public
         return JSONResponse({"success": False, "error": str(e)}, status_code=500)
 
 
-async def _proxy_delete(url: str, user_id: str = "public") -> JSONResponse:
+async def _proxy_delete(url: str, user_id: str = "public", email: str | None = None) -> JSONResponse:
     try:
         async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as client:
-            resp = await client.delete(url, headers=_user_headers(user_id))
+            resp = await client.delete(url, headers=_user_headers(user_id, email))
             return JSONResponse(content=resp.json(), status_code=resp.status_code)
     except httpx.ConnectError:
         return JSONResponse({"success": False, "error": "Import service unavailable"}, status_code=503)
     except Exception as e:
         logger.error(f"Proxy DELETE error [{url}]: {e}")
         return JSONResponse({"success": False, "error": str(e)}, status_code=500)
+
 
 
 # ── Import routes ──────────────────────────────────────────────────────────────
@@ -110,13 +114,13 @@ async def proxy_execute_file(request: Request, user_id: str = Depends(get_user_i
 # IMPORTANT: Literal/specific routes MUST come before /{conn_id} parameterized routes
 
 @router.get("/connections")
-async def proxy_list_connections(user_id: str = Depends(get_user_id)):
-    return await _proxy_get(_conn_url(""), user_id)
+async def proxy_list_connections(user_id: str = Depends(get_user_id), email: str | None = Depends(get_user_email)):
+    return await _proxy_get(_conn_url(""), user_id, email)
 
 
 @router.post("/connections")
-async def proxy_create_connection(request: Request, user_id: str = Depends(get_user_id)):
-    return await _proxy_post(_conn_url(""), await request.json(), user_id)
+async def proxy_create_connection(request: Request, user_id: str = Depends(get_user_id), email: str | None = Depends(get_user_email)):
+    return await _proxy_post(_conn_url(""), await request.json(), user_id, email)
 
 
 @router.post("/connections/deactivate")
@@ -127,20 +131,20 @@ async def proxy_deactivate(user_id: str = Depends(get_user_id)):
 
 
 @router.get("/connections/active")
-async def proxy_get_active(user_id: str = Depends(get_user_id)):
-    return await _proxy_get(_conn_url("active"), user_id)
+async def proxy_get_active(user_id: str = Depends(get_user_id), email: str | None = Depends(get_user_email)):
+    return await _proxy_get(_conn_url("active"), user_id, email)
 
 
 @router.get("/connections/schema")
-async def proxy_connection_schema(user_id: str = Depends(get_user_id)):
-    return await _proxy_get(_conn_url("schema"), user_id)
+async def proxy_connection_schema(user_id: str = Depends(get_user_id), email: str | None = Depends(get_user_email)):
+    return await _proxy_get(_conn_url("schema"), user_id, email)
 
 
 # NOTE: /connections/preview-data MUST be before /connections/{conn_id} DELETE
 @router.get("/connections/preview-data")
-async def proxy_preview_data(table: str, limit: int = 10, user_id: str = Depends(get_user_id)):
+async def proxy_preview_data(table: str, limit: int = 10, user_id: str = Depends(get_user_id), email: str | None = Depends(get_user_email)):
     url = _conn_url(f"preview-data?table={table}&limit={limit}")
-    return await _proxy_get(url, user_id)
+    return await _proxy_get(url, user_id, email)
 
 
 @router.delete("/connections/{conn_id}")
@@ -159,15 +163,15 @@ async def _invalidate_nl2sql_schema_cache() -> None:
 
 
 @router.post("/connections/{conn_id}/activate")
-async def proxy_activate_connection(conn_id: str, user_id: str = Depends(get_user_id)):
-    result = await _proxy_post(_conn_url(f"{conn_id}/activate"), user_id=user_id)
+async def proxy_activate_connection(conn_id: str, user_id: str = Depends(get_user_id), email: str | None = Depends(get_user_email)):
+    result = await _proxy_post(_conn_url(f"{conn_id}/activate"), user_id=user_id, email=email)
     await _invalidate_nl2sql_schema_cache()
     return result
 
 
 @router.post("/connections/{conn_id}/test")
-async def proxy_test_connection_by_id(conn_id: str, user_id: str = Depends(get_user_id)):
-    return await _proxy_post(_conn_url(f"{conn_id}/test"), user_id=user_id)
+async def proxy_test_connection_by_id(conn_id: str, user_id: str = Depends(get_user_id), email: str | None = Depends(get_user_email)):
+    return await _proxy_post(_conn_url(f"{conn_id}/test"), user_id=user_id, email=email)
 
 
 @router.post("/connections/{conn_id}/members")

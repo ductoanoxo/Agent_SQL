@@ -149,6 +149,23 @@ class ConnectionService:
                 if "duplicate column name" not in str(e).lower():
                     raise
             db.execute("""
+                CREATE TABLE IF NOT EXISTS connection_members (
+                    connection_id TEXT NOT NULL,
+                    email TEXT NOT NULL,
+                    role TEXT NOT NULL DEFAULT 'viewer',
+                    granted_by TEXT,
+                    created_at TEXT DEFAULT (datetime('now')),
+                    PRIMARY KEY (connection_id, email)
+                )
+            """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS user_active_connections (
+                    user_id TEXT PRIMARY KEY,
+                    connection_id TEXT NOT NULL,
+                    activated_at TEXT DEFAULT (datetime('now'))
+                )
+            """)
+            db.execute("""
                 CREATE TABLE IF NOT EXISTS import_registry (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     destination_table TEXT NOT NULL,
@@ -156,6 +173,7 @@ class ConnectionService:
                     imported_at TEXT DEFAULT (datetime('now'))
                 )
             """)
+
 
     # ── CRUD ─────────────────────────────────────────────────────────────────
 
@@ -258,42 +276,88 @@ class ConnectionService:
             row = cur.fetchone()
         return self._to_model(dict(row))
 
-    def get_by_id(self, conn_id: str, user_id: str) -> Optional[SavedConnection]:
+    def get_by_id(self, conn_id: str, user_id: str, email: Optional[str] = None) -> Optional[SavedConnection]:
         self.ensure_table()
         with _open_db() as db:
-            cur = db.execute(
-                "SELECT id,name,db_type,host,port,database_name,username,is_active,created_at,last_used_at,connection_string,dataset_id FROM saved_connections WHERE id=? AND user_id=?",
-                (conn_id, user_id),
-            )
+            if email:
+                cur = db.execute("""
+                    SELECT id, name, db_type, host, port, database_name, username, created_at, last_used_at, connection_string, dataset_id,
+                           CASE WHEN user_id=? THEN 'admin' ELSE (SELECT role FROM connection_members WHERE connection_id=saved_connections.id AND email=?) END as role
+                    FROM saved_connections
+                    WHERE id=? AND (user_id=? OR id IN (SELECT connection_id FROM connection_members WHERE email=?))
+                """, (user_id, email, conn_id, user_id, email))
+            else:
+                cur = db.execute("""
+                    SELECT id, name, db_type, host, port, database_name, username, created_at, last_used_at, connection_string, dataset_id, 'admin' as role
+                    FROM saved_connections
+                    WHERE id=? AND user_id=?
+                """, (conn_id, user_id))
             row = cur.fetchone()
-            return self._to_model(dict(row)) if row else None
+            if row:
+                d = dict(row)
+                conn = self._to_model(d)
+                conn.role = d.get("role", "viewer")
+                return conn
+            return None
 
-    def get_by_id_raw(self, conn_id: str, user_id: str) -> Optional[dict]:
+    def get_by_id_raw(self, conn_id: str, user_id: str, email: Optional[str] = None) -> Optional[dict]:
         """Return full row including mdl_manifest (for internal/gateway use only)."""
         try:
             self.ensure_table()
             with _open_db() as db:
-                cur = db.execute(
-                    "SELECT * FROM saved_connections WHERE id=? AND user_id=?",
-                    (conn_id, user_id),
-                )
+                if email:
+                    cur = db.execute("""
+                        SELECT *,
+                               CASE WHEN user_id=? THEN 'admin' ELSE (SELECT role FROM connection_members WHERE connection_id=saved_connections.id AND email=?) END as role
+                        FROM saved_connections
+                        WHERE id=? AND (user_id=? OR id IN (SELECT connection_id FROM connection_members WHERE email=?))
+                    """, (user_id, email, conn_id, user_id, email))
+                else:
+                    cur = db.execute("""
+                        SELECT *, 'admin' as role
+                        FROM saved_connections
+                        WHERE id=? AND user_id=?
+                    """, (conn_id, user_id))
                 row = cur.fetchone()
             return self._parse_raw(dict(row)) if row else None
         except Exception as e:
             logger.error(f"get_by_id_raw: {e}")
             return None
 
-    def list_all(self, user_id: str) -> List[SavedConnection]:
+    def list_all(self, user_id: str, email: Optional[str] = None) -> List[SavedConnection]:
         self.ensure_table()
         with _open_db() as db:
-            cur = db.execute("""
-                SELECT id,name,db_type,host,port,database_name,username,
-                       is_active,created_at,last_used_at,connection_string,dataset_id
-                FROM saved_connections
-                WHERE user_id=?
-                ORDER BY is_active DESC, created_at DESC
-            """, (user_id,))
-            return [self._to_model(dict(r)) for r in cur.fetchall()]
+            cur_act = db.execute("SELECT connection_id FROM user_active_connections WHERE user_id = ?", (user_id,))
+            act_row = cur_act.fetchone()
+            active_id = act_row[0] if act_row else None
+
+            if email:
+                cur = db.execute("""
+                    SELECT id, name, db_type, host, port, database_name, username,
+                           created_at, last_used_at, connection_string, dataset_id,
+                           CASE WHEN user_id=? THEN 'admin' ELSE (SELECT role FROM connection_members WHERE connection_id=saved_connections.id AND email=?) END as role
+                    FROM saved_connections
+                    WHERE user_id=? OR id IN (SELECT connection_id FROM connection_members WHERE email=?)
+                    ORDER BY created_at DESC
+                """, (user_id, email, user_id, email))
+            else:
+                cur = db.execute("""
+                    SELECT id, name, db_type, host, port, database_name, username,
+                           created_at, last_used_at, connection_string, dataset_id,
+                           'admin' as role
+                    FROM saved_connections
+                    WHERE user_id=?
+                    ORDER BY created_at DESC
+                """, (user_id,))
+
+            results = []
+            for r in cur.fetchall():
+                d = dict(r)
+                conn = self._to_model(d)
+                conn.is_active = (conn.id == active_id)
+                conn.role = d.get("role", "viewer")
+                results.append(conn)
+            return results
 
     def delete(self, conn_id: str, user_id: str) -> bool:
         from core.storage_writer import storage_writer
@@ -311,6 +375,10 @@ class ConnectionService:
             )
             ok = del_cur.rowcount > 0
 
+            # Delete members and active connections associated with it
+            db.execute("DELETE FROM connection_members WHERE connection_id=?", (conn_id,))
+            db.execute("DELETE FROM user_active_connections WHERE connection_id=?", (conn_id,))
+
             if ok and row_data and row_data.get("db_type") == "file":
                 if row_data.get("dataset_id"):
                     storage_writer.delete_dataset(row_data["dataset_id"])
@@ -326,52 +394,83 @@ class ConnectionService:
 
     # ── Activation ───────────────────────────────────────────────────────────
 
-    def activate(self, conn_id: str, user_id: str) -> bool:
+    def activate(self, conn_id: str, user_id: str, email: Optional[str] = None) -> bool:
+        conn_info = self.get_by_id(conn_id, user_id, email)
+        if not conn_info:
+            return False
+
         with _open_db() as db:
-            db.execute("UPDATE saved_connections SET is_active=0 WHERE user_id=?", (user_id,))
-            cur = db.execute(
-                "UPDATE saved_connections SET is_active=1, last_used_at=datetime('now') WHERE id=? AND user_id=?",
-                (conn_id, user_id),
-            )
-            ok = cur.rowcount > 0
-        return ok
+            db.execute("""
+                INSERT INTO user_active_connections (user_id, connection_id)
+                VALUES (?, ?)
+                ON CONFLICT(user_id) DO UPDATE SET connection_id = EXCLUDED.connection_id, activated_at = datetime('now')
+            """, (user_id, conn_id))
+            db.execute("UPDATE saved_connections SET last_used_at=datetime('now') WHERE id=?", (conn_id,))
+        return True
 
     def deactivate_all(self, user_id: str):
         with _open_db() as db:
-            db.execute("UPDATE saved_connections SET is_active=0 WHERE user_id=?", (user_id,))
+            db.execute("DELETE FROM user_active_connections WHERE user_id = ?", (user_id,))
 
-    def get_active_raw(self, user_id: str) -> Optional[dict]:
+    def get_active_raw(self, user_id: str, email: Optional[str] = None) -> Optional[dict]:
         """Return full row including password and mdl_manifest (internal use only)."""
         try:
             self.ensure_table()
             with _open_db() as db:
-                cur = db.execute(
-                    "SELECT * FROM saved_connections WHERE is_active=1 AND user_id=? LIMIT 1",
-                    (user_id,),
-                )
+                cur = db.execute("SELECT connection_id FROM user_active_connections WHERE user_id = ?", (user_id,))
                 row = cur.fetchone()
-            return self._parse_raw(dict(row)) if row else None
+                if not row:
+                    if email:
+                        cur = db.execute("""
+                            SELECT * FROM saved_connections
+                            WHERE user_id = ? OR id IN (SELECT connection_id FROM connection_members WHERE email = ?)
+                            ORDER BY last_used_at DESC, created_at DESC LIMIT 1
+                        """, (user_id, email))
+                    else:
+                        cur = db.execute("""
+                            SELECT * FROM saved_connections
+                            WHERE user_id = ?
+                            ORDER BY last_used_at DESC, created_at DESC LIMIT 1
+                        """, (user_id,))
+                    conn_row = cur.fetchone()
+                    return self._parse_raw(dict(conn_row)) if conn_row else None
+
+                conn_id = row[0]
+                return self.get_by_id_raw(conn_id, user_id, email)
         except Exception as e:
             logger.error(f"get_active_raw: {e}")
             return None
 
-    def get_active(self, user_id: str) -> Optional[SavedConnection]:
-        row = self.get_active_raw(user_id)
-        return self._to_model(row) if row else None
+    def get_any_active_raw(self) -> Optional[dict]:
+        """Return the active connection for any user (internal use by query-service)."""
+        try:
+            self.ensure_table()
+            with _open_db() as db:
+                cur = db.execute(
+                    "SELECT * FROM saved_connections ORDER BY last_used_at DESC, created_at DESC LIMIT 1"
+                )
+                row = cur.fetchone()
+            return self._parse_raw(dict(row)) if row else None
+        except Exception as e:
+            logger.error(f"get_any_active_raw: {e}")
+            return None
+
+    def get_active(self, user_id: str, email: Optional[str] = None) -> Optional[SavedConnection]:
+        row = self.get_active_raw(user_id, email)
+        if row:
+            conn = self._to_model(row)
+            conn.role = row.get("role", "viewer")
+            return conn
+        return None
 
     # ── Test ─────────────────────────────────────────────────────────────────
 
-    def test_by_id(self, conn_id: str, user_id: str) -> Tuple[bool, str]:
+    def test_by_id(self, conn_id: str, user_id: str, email: Optional[str] = None) -> Tuple[bool, str]:
         self.ensure_table()
-        with _open_db() as db:
-            cur = db.execute(
-                "SELECT * FROM saved_connections WHERE id=? AND user_id=?",
-                (conn_id, user_id),
-            )
-            row = cur.fetchone()
+        row = self.get_by_id_raw(conn_id, user_id, email)
         if not row:
             return False, "Connection not found"
-        return self._test_row(self._parse_raw(dict(row)))
+        return self._test_row(row)
 
     def test_params(
         self, db_type: str, host: Optional[str], port: Optional[int],
@@ -394,12 +493,13 @@ class ConnectionService:
 
     # ── Schema ───────────────────────────────────────────────────────────────
 
-    def get_active_schema(self, user_id: str) -> Tuple[str, Optional[SavedConnection], Optional[List[dict]]]:
+    def get_active_schema(self, user_id: str, email: Optional[str] = None) -> Tuple[str, Optional[SavedConnection], Optional[List[dict]]]:
         """Return (schema_string, active_connection, raw_schema) for the currently active DB."""
-        active_raw = self.get_active_raw(user_id)
+        active_raw = self.get_active_raw(user_id, email)
         if not active_raw:
             return "", None, None
         active = self._to_model(active_raw)
+        active.role = active_raw.get("role", "viewer")
         adapter = self._make_adapter(active_raw)
         try:
             sources = adapter.list_sources()
@@ -426,16 +526,150 @@ class ConnectionService:
         finally:
             adapter.close()
 
-    def preview_table_data(self, user_id: str, table_name: str, limit: int = 10) -> dict:
-        active = self.get_active(user_id)
+    def preview_table_data(self, user_id: str, table_name: str, limit: int = 10, email: Optional[str] = None) -> dict:
+        active = self.get_active(user_id, email)
         if not active:
             raise Exception("No active database connection.")
-        active_raw = active.model_dump()
+        active_raw = self.get_active_raw(user_id, email)
         adapter = self._make_adapter(active_raw)
         try:
             return adapter.read_data(table_name, limit)
         finally:
             adapter.close()
+
+    # ── Supabase Auth & Member Sharing Helpers ─────────────────────────────────
+
+    def _resolve_email_from_uid(self, user_id: str) -> Optional[str]:
+        """Query Supabase Postgres to resolve user_id to email."""
+        import psycopg2
+        settings = get_settings()
+        try:
+            conn = psycopg2.connect(
+                host=settings.SUPABASE_DB_HOST,
+                port=settings.SUPABASE_DB_PORT,
+                dbname=settings.SUPABASE_DB_NAME,
+                user=settings.SUPABASE_DB_USER,
+                password=settings.SUPABASE_DB_PASSWORD,
+                connect_timeout=5,
+            )
+            with conn.cursor() as cur:
+                cur.execute("SELECT email FROM auth.users WHERE id = %s", (user_id,))
+                row = cur.fetchone()
+                return row[0] if row else None
+        except Exception as e:
+            logger.error(f"Failed to resolve email from uid {user_id}: {e}")
+            return None
+        finally:
+            if 'conn' in locals() and conn:
+                conn.close()
+
+    def add_member(self, conn_id: str, admin_id: str, target_email: str, role: str = "viewer") -> bool:
+        self.ensure_table()
+        with _open_db() as db:
+            cur = db.execute("SELECT user_id FROM saved_connections WHERE id = ?", (conn_id,))
+            row = cur.fetchone()
+            if not row:
+                raise ValueError("Connection not found")
+            owner_id = row[0]
+        
+        is_admin = (owner_id == admin_id)
+        if not is_admin:
+            admin_email = self._resolve_email_from_uid(admin_id)
+            if not admin_email:
+                raise PermissionError("Only connection admins can add members")
+            with _open_db() as db:
+                cur = db.execute(
+                    "SELECT role FROM connection_members WHERE connection_id = ? AND email = ?",
+                    (conn_id, admin_email)
+                )
+                member_row = cur.fetchone()
+                if not member_row or member_row[0] != 'admin':
+                    raise PermissionError("Only connection admins can add members")
+        
+        with _open_db() as db:
+            db.execute("""
+                INSERT INTO connection_members (connection_id, email, role, granted_by)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(connection_id, email) DO UPDATE SET role = EXCLUDED.role
+            """, (conn_id, target_email, role, admin_id))
+        return True
+
+    def get_members(self, conn_id: str, admin_id: str) -> List[dict]:
+        self.ensure_table()
+        with _open_db() as db:
+            cur = db.execute("SELECT user_id FROM saved_connections WHERE id = ?", (conn_id,))
+            row = cur.fetchone()
+            if not row:
+                raise ValueError("Connection not found")
+            owner_id = row[0]
+        
+        is_admin = (owner_id == admin_id)
+        if not is_admin:
+            admin_email = self._resolve_email_from_uid(admin_id)
+            if not admin_email:
+                raise PermissionError("Only connection admins can view members")
+            with _open_db() as db:
+                cur = db.execute(
+                    "SELECT role FROM connection_members WHERE connection_id = ? AND email = ?",
+                    (conn_id, admin_email)
+                )
+                member_row = cur.fetchone()
+                if not member_row or member_row[0] != 'admin':
+                    raise PermissionError("Only connection admins can view members")
+        
+        with _open_db() as db:
+            cur = db.execute("""
+                SELECT email, role, created_at as granted_at
+                FROM connection_members
+                WHERE connection_id = ?
+                ORDER BY created_at DESC
+            """, (conn_id,))
+            rows = [dict(r) for r in cur.fetchall()]
+        
+        owner_email = self._resolve_email_from_uid(owner_id) or f"user_{owner_id[:8]}"
+        owner_member = {
+            "email": owner_email,
+            "role": "admin",
+            "granted_at": "Original Owner"
+        }
+        rows = [r for r in rows if r["email"] != owner_email]
+        return [owner_member] + rows
+
+    def remove_member(self, conn_id: str, admin_id: str, target_email: str) -> bool:
+        self.ensure_table()
+        with _open_db() as db:
+            cur = db.execute("SELECT user_id FROM saved_connections WHERE id = ?", (conn_id,))
+            row = cur.fetchone()
+            if not row:
+                raise ValueError("Connection not found")
+            owner_id = row[0]
+        
+        owner_email = self._resolve_email_from_uid(owner_id)
+        if owner_email and target_email == owner_email:
+            raise PermissionError("Cannot remove the original owner of the connection")
+            
+        is_admin = (owner_id == admin_id)
+        if not is_admin:
+            admin_email = self._resolve_email_from_uid(admin_id)
+            if not admin_email:
+                raise PermissionError("Only connection admins can remove members")
+            with _open_db() as db:
+                cur = db.execute(
+                    "SELECT role FROM connection_members WHERE connection_id = ? AND email = ?",
+                    (conn_id, admin_email)
+                )
+                member_row = cur.fetchone()
+                if not member_row or member_row[0] != 'admin':
+                    raise PermissionError("Only connection admins can remove members")
+        
+        with _open_db() as db:
+            cur = db.execute(
+                "DELETE FROM connection_members WHERE connection_id = ? AND email = ?",
+                (conn_id, target_email)
+            )
+            ok = cur.rowcount > 0
+        return ok
+
 
     # ── Internal helpers ─────────────────────────────────────────────────────
 
