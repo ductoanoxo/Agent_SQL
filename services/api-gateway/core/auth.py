@@ -112,3 +112,20 @@ def get_optional_user_id(authorization: str | None = Header(default=None)) -> st
         logger.debug(f"Unverified JWT decode failed: {e}")
 
     return settings.AUTH_FALLBACK_USER_ID
+
+
+def get_user_email(authorization: str | None = Header(default=None)) -> str | None:
+    """Extract email from Supabase JWT (unverified signature is fine, just for routing context)."""
+    if not authorization or not authorization.startswith("Bearer "):
+        return None
+    token = authorization.split(" ", 1)[1]
+    try:
+        payload = jwt.decode(
+            token,
+            options={"verify_signature": False},
+            algorithms=["RS256", "HS256"],
+        )
+        return payload.get("email")
+    except Exception:
+        return None
+

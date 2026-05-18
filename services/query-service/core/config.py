@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     QUERY_MAX_ROWS: int = 1000
 
     IMPORT_SERVICE_URL: str = "http://localhost:8003"
+    AUTH_FALLBACK_USER_ID: str = "00000000-0000-0000-0000-000000000000"
 
     SUPABASE_URL: str = ""
     SUPABASE_SERVICE_ROLE_KEY: str = ""

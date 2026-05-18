@@ -9,6 +9,9 @@ from core.config import get_settings
 from services.agents.architect_agent import ArchitectAgent
 from services.agents.sql_generator_agent import SQLGeneratorAgent
 from services.agents.validator_agent import ValidatorAgent
+from services.agents.gatekeeper_agent import GatekeeperAgent
+from services.agents.sql_repair_agent import SQLRepairAgent
+from core.schema_retriever import SchemaRetriever
 from domain.models import PipelineResult
 
 logger = logging.getLogger(__name__)
@@ -21,6 +24,8 @@ class NL2SQLService:
         self._architect: ArchitectAgent | None = None
         self._generator: SQLGeneratorAgent | None = None
         self._validator: ValidatorAgent | None = None
+        self._gatekeeper: GatekeeperAgent | None = None
+        self._repair_agent: SQLRepairAgent | None = None
 
     def _ensure_initialized(self):
         """Lazy initialization of LLM client and agents."""
@@ -29,6 +34,8 @@ class NL2SQLService:
             self._architect = ArchitectAgent(self._llm)
             self._generator = SQLGeneratorAgent(self._llm)
             self._validator = ValidatorAgent(self._llm)
+            self._gatekeeper = GatekeeperAgent(self._llm)
+            self._repair_agent = SQLRepairAgent(self._llm)
             logger.info("NL2SQL pipeline initialized")
 
     def _get_dynamic_schema(self, connection_params: dict | None) -> str:
@@ -83,15 +90,40 @@ class NL2SQLService:
 
         try:
             if connection_params:
-                schema = self._get_dynamic_schema(connection_params)
+                raw_schema = self._get_dynamic_schema(connection_params)
             else:
-                schema = get_schema()
-                if not schema.strip():
+                raw_schema = get_schema()
+                if not raw_schema.strip():
                     return PipelineResult(
                         success=False,
                         error="No active dataset schema found. Please import or select a data source before asking a question.",
                         intermediate_steps=steps,
                     )
+            # Prune schema dynamically using SchemaRetriever
+            schema = SchemaRetriever.retrieve_schema(raw_schema, user_query)
+            # ── Agent 0: Gatekeeper ──
+            logger.info("── Step 0: Gatekeeper Agent ──")
+            gatekeeper_output = self._gatekeeper.run(user_query, schema=schema)
+            steps.append({
+                "agent": "Gatekeeper Agent",
+                "input_summary": f"User query: '{user_query}'",
+                "output_summary": f"Is clear: {gatekeeper_output.is_clear} | Reason: {gatekeeper_output.ambiguity_reason}",
+                "raw_output": {
+                    "is_clear": gatekeeper_output.is_clear,
+                    "ambiguity_reason": gatekeeper_output.ambiguity_reason,
+                    "clarification_suggestions": gatekeeper_output.clarification_suggestions,
+                },
+            })
+
+            if not gatekeeper_output.is_clear:
+                logger.warning(f"Pipeline stopped by Gatekeeper: {gatekeeper_output.ambiguity_reason}")
+                return PipelineResult(
+                    success=False,
+                    error=f"Câu hỏi chưa rõ ràng hoặc không hợp lệ: {gatekeeper_output.ambiguity_reason}",
+                    clarification_suggestions=gatekeeper_output.clarification_suggestions,
+                    intermediate_steps=steps,
+                )
+
             # ── Agent 1: Architect ──
             logger.info("── Step 1: Architect Agent ──")
             architect_output = self._architect.run(user_query, schema=schema)
@@ -149,9 +181,22 @@ class NL2SQLService:
             })
 
             # ── Check validation result ──
-            if not validator_output.is_valid or not validator_output.is_safe:
+            if not validator_output.is_safe:
                 issues_str = "; ".join(validator_output.issues) if validator_output.issues else "Unknown"
-                logger.warning(f"Pipeline rejected query: {issues_str}")
+                logger.warning(f"Pipeline rejected query for safety: {issues_str}")
+                return PipelineResult(
+                    success=False,
+                    error=f"Query validation failed (Unsafe): {issues_str}",
+                    intermediate_steps=steps,
+                    selected_tables=architect_output.selected_tables,
+                )
+
+            # If the original query is invalid but we have a corrected version, we can recover
+            can_recover = not validator_output.is_valid and validator_output.corrected_sql
+            
+            if not validator_output.is_valid and not can_recover:
+                issues_str = "; ".join(validator_output.issues) if validator_output.issues else "Unknown"
+                logger.warning(f"Pipeline rejected query (Invalid and could not correct): {issues_str}")
                 return PipelineResult(
                     success=False,
                     error=f"Query validation failed: {issues_str}",
@@ -159,9 +204,13 @@ class NL2SQLService:
                     selected_tables=architect_output.selected_tables,
                 )
 
-            # Use corrected SQL if available
+            # Use corrected SQL if available, otherwise fallback to generator's SQL
             final_sql = validator_output.corrected_sql or generator_output.sql_query
             final_explanation = validator_output.corrected_explanation or generator_output.explanation
+
+            if can_recover:
+                logger.info(f"Pipeline successfully recovered using corrected SQL: {final_sql[:80]}...")
+
 
             logger.info(f"=== Pipeline Complete ===")
             return PipelineResult(
@@ -188,5 +237,95 @@ class NL2SQLService:
             schema=get_schema(),
         )
         return self._llm.generate(prompt, temperature=0.3)
+
+    def repair_sql(
+        self,
+        user_query: str,
+        failed_sql: str,
+        error_message: str,
+        connection_params: dict | None = None,
+    ) -> PipelineResult:
+        """Automatically repair a query that failed execution on the database."""
+        self._ensure_initialized()
+        steps = []
+        logger.info(f"=== Repair Pipeline Start: '{user_query}' (Failed: {failed_sql[:80]}) ===")
+
+        try:
+            if connection_params:
+                raw_schema = self._get_dynamic_schema(connection_params)
+            else:
+                raw_schema = get_schema()
+                if not raw_schema.strip():
+                    return PipelineResult(
+                        success=False,
+                        error="No active dataset schema found for repair.",
+                        intermediate_steps=steps,
+                    )
+            # Prune schema dynamically using SchemaRetriever
+            schema = SchemaRetriever.retrieve_schema(raw_schema, user_query)
+
+            # ── SQL Repair Agent ──
+            logger.info("── SQL Repair Agent ──")
+            repaired_output = self._repair_agent.run(
+                user_query, failed_sql, error_message, schema=schema
+            )
+            steps.append({
+                "agent": "SQL Repair Agent",
+                "input_summary": f"Failed SQL: {failed_sql[:80]} | Error: {error_message[:80]}",
+                "output_summary": f"Repaired SQL: {repaired_output.sql_query[:80]}...",
+                "raw_output": {
+                    "sql_query": repaired_output.sql_query,
+                    "explanation": repaired_output.explanation,
+                },
+            })
+
+            # Run through Validator to be absolutely sure the repaired SQL is correct & safe
+            logger.info("── Step 3: Validator Agent (Post-Repair) ──")
+            self._validator.schema = schema
+            validator_output = self._validator.run(
+                user_query,
+                repaired_output.sql_query,
+                repaired_output.explanation,
+                schema=schema,
+            )
+
+            steps.append({
+                "agent": "Validator Agent",
+                "input_summary": f"Query to validate: {repaired_output.sql_query[:80]}...",
+                "output_summary": f"Valid: {validator_output.is_valid}, Safe: {validator_output.is_safe}",
+                "raw_output": {
+                    "is_valid": validator_output.is_valid,
+                    "is_safe": validator_output.is_safe,
+                    "issues": validator_output.issues,
+                    "suggestions": validator_output.suggestions,
+                    "safety_check": validator_output.safety_check,
+                },
+            })
+
+            if not validator_output.is_safe:
+                return PipelineResult(
+                    success=False,
+                    error="Repaired query rejected for safety reasons.",
+                    intermediate_steps=steps,
+                )
+
+            final_sql = validator_output.corrected_sql or repaired_output.sql_query
+            final_explanation = validator_output.corrected_explanation or repaired_output.explanation
+
+            logger.info(f"=== Repair Pipeline Complete ===")
+            return PipelineResult(
+                success=True,
+                sql_query=final_sql,
+                explanation=final_explanation,
+                intermediate_steps=steps,
+            )
+
+        except Exception as e:
+            logger.error(f"Repair pipeline error: {e}", exc_info=True)
+            return PipelineResult(
+                success=False,
+                error=f"Repair pipeline execution failed: {str(e)}",
+                intermediate_steps=steps,
+            )
 
 nl2sql_service = NL2SQLService()
