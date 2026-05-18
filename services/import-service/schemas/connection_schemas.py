@@ -14,6 +14,7 @@ class SavedConnection(BaseModel):
     created_at: Optional[str] = None
     last_used_at: Optional[str] = None
     connection_string: Optional[str] = None
+    dataset_id: Optional[str] = None
 
 
 class CreateConnectionRequest(BaseModel):

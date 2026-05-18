@@ -6,7 +6,6 @@ import uuid
 import tempfile
 from fastapi import APIRouter, UploadFile, File, Header
 
-from core.supabase_writer import writer
 from core.storage_writer import storage_writer
 from schemas.import_schemas import (
     TestConnectionRequest, TestConnectionResponse,
@@ -28,10 +27,9 @@ os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 @router.get("/registry")
 async def list_registry():
-    """Return all previously imported datasets (storage + legacy PostgreSQL)."""
+    """Return all previously imported datasets."""
     storage_rows = storage_writer.list_registry()
-    legacy_rows = writer.list_registry()
-    return {"success": True, "registry": storage_rows + legacy_rows}
+    return {"success": True, "registry": storage_rows}
 
 
 @router.post("/test-connection", response_model=TestConnectionResponse)
@@ -63,8 +61,6 @@ async def execute_import(request: ImportExecuteRequest, x_user_id: str = Header(
     )
     if imported:
         try:
-            destination_tables = [t.destination_table for t in imported]
-            # Use user-provided name, or auto-generate from connection info
             if request.name and request.name.strip():
                 label = request.name.strip()
             elif request.connection_string:
@@ -75,10 +71,26 @@ async def execute_import(request: ImportExecuteRequest, x_user_id: str = Header(
                 label = f"{request.db_type.value}:{_host}/{_db}" if _db else f"{request.db_type.value}:{_host}"
             else:
                 label = f"{request.db_type.value}:{request.database or request.host}"
-            conn = connection_service.create_file_source(x_user_id, label, destination_tables)
+
+            # Save real connection (no data copy) — queries go directly to source DB
+            existing = connection_service.find_by_params(
+                x_user_id, request.db_type.value,
+                request.host, request.port, request.database or "",
+            )
+            conn = existing or connection_service.create(
+                user_id=x_user_id,
+                name=label,
+                db_type=request.db_type.value,
+                host=request.host,
+                port=request.port,
+                database_name=request.database or "",
+                username=request.username,
+                password=request.password,
+                connection_string=request.connection_string,
+            )
             connection_service.activate(conn.id, user_id=x_user_id)
         except Exception as e:
-            logger.warning(f"create_file_source failed for imported database: {e}")
+            logger.warning(f"Failed to save DB connection: {e}")
     return ImportExecuteResponse(
         success=len(imported) > 0,
         imported=imported,
@@ -127,13 +139,20 @@ async def execute_file_import(request: FileImportRequest, x_user_id: str = Heade
             original_filename = f.read().strip() or request.file_id
 
     imported, errors = import_service.import_file(content, original_filename, request.tables, user_id=x_user_id)
+    dataset = import_service.consume_last_file_dataset()
 
     # Register the entire file as a single scoped data source in saved_connections
     if imported:
         try:
             destination_tables = [t.destination_table for t in imported]
             label = (request.name.strip() if request.name and request.name.strip() else original_filename)
-            conn = connection_service.create_file_source(x_user_id, label, destination_tables)
+            conn = connection_service.create_file_source(
+                x_user_id,
+                label,
+                destination_tables,
+                dataset_id=dataset.get("dataset_id") if dataset else None,
+                mdl_manifest=dataset.get("mdl_manifest") if dataset else None,
+            )
             connection_service.activate(conn.id, user_id=x_user_id)
         except Exception as e:
             logger.warning(f"create_file_source failed for {original_filename}: {e}")

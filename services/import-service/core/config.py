@@ -3,15 +3,20 @@ from functools import lru_cache
 
 
 class Settings(BaseSettings):
+    # Local SQLite storage path for connection configs
+    DATA_DIR: str = "~/.agentsql"
+
+    # Supabase Storage — only needed for file imports (CSV/Parquet/JSON uploads)
+    SUPABASE_URL: str = ""
+    SUPABASE_SERVICE_ROLE_KEY: str = ""
+    SUPABASE_BUCKET: str = "databridge"
+
+    # Supabase Postgres — kept for storage_registry table (file import tracking)
     SUPABASE_DB_HOST: str = "localhost"
     SUPABASE_DB_PORT: int = 5432
     SUPABASE_DB_NAME: str = "postgres"
     SUPABASE_DB_USER: str = "postgres"
     SUPABASE_DB_PASSWORD: str = ""
-
-    SUPABASE_URL: str = ""
-    SUPABASE_SERVICE_ROLE_KEY: str = ""
-    SUPABASE_BUCKET: str = "databridge"
 
     NL2SQL_SERVICE_URL: str = "http://localhost:8002"
 

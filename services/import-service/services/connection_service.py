@@ -1,11 +1,13 @@
-"""Manage saved database connections stored in Supabase."""
+"""Manage saved database connections stored in a local SQLite database."""
 
-import uuid
+import json
 import logging
-import psycopg2
-import psycopg2.extras
+import sqlite3
+import uuid
 from contextlib import contextmanager
+from pathlib import Path
 from typing import List, Optional, Tuple
+
 from core.config import get_settings
 from adapters.postgresql import PostgreSQLAdapter
 from adapters.mysql import MySQLAdapter
@@ -22,11 +24,32 @@ logger = logging.getLogger(__name__)
 _SQL_TYPES = {"postgresql", "mysql", "sqlite", "duckdb", "file"}
 
 
+def _db_path() -> Path:
+    data_dir = Path(get_settings().DATA_DIR).expanduser()
+    data_dir.mkdir(parents=True, exist_ok=True)
+    return data_dir / "connections.db"
+
+
+@contextmanager
+def _open_db():
+    conn = sqlite3.connect(str(_db_path()), check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
 class _StorageRegistryAdapter(BaseAdapter):
     """Adapter for file sources stored in Supabase Storage (Parquet)."""
 
     def __init__(self, entries: dict, tables: set):
-        self._entries = entries  # {logical_name: registry_row}
+        self._entries = entries
         self._tables = tables
 
     def test_connection(self) -> bool:
@@ -47,22 +70,9 @@ class _StorageRegistryAdapter(BaseAdapter):
         entry = self._entries.get(source)
         if not entry:
             return {"columns": [], "rows": []}
-        raw = storage_writer.download_file(entry["storage_path"])
-        fmt = (entry.get("file_format") or "parquet").lower()
-        # Fallback: infer from storage path extension
-        storage_path = entry.get("storage_path", "")
-        if fmt == "parquet" and not storage_path.endswith(".parquet"):
-            if storage_path.endswith(".csv"):
-                fmt = "csv"
-            elif storage_path.endswith(".json"):
-                fmt = "json"
-        if fmt == "csv":
-            df = pd.read_csv(io.BytesIO(raw), nrows=limit)
-        elif fmt == "json":
-            df = pd.read_json(io.BytesIO(raw))
-            df = df.head(limit)
-        else:
-            df = pd.read_parquet(io.BytesIO(raw)).head(limit)
+        storage_path = entry.get("parquet_storage_path") or entry.get("storage_path")
+        raw = storage_writer.download_file(storage_path)
+        df = pd.read_parquet(io.BytesIO(raw)).head(limit)
         df = df.where(pd.notna(df), None)
         return {"columns": list(df.columns), "rows": df.to_dict(orient="records")}
 
@@ -75,12 +85,12 @@ class _StorageRegistryAdapter(BaseAdapter):
             ]
             models.append({
                 "name": name,
-                "tableReference": {"schema": "main", "table": name},
+                "tableReference": {"catalog": "memory", "schema": "main", "table": name},
                 "columns": cols,
-                "primaryKey": "",
+                "primaryKey": entry.get("primary_key") or "",
             })
-        return {"catalog": "main", "schema": "main", "models": models,
-                "relationships": [], "views": [], "metrics": []}
+        return {"catalog": "wren", "schema": "main", "models": models,
+                "relationships": []}
 
     def close(self):
         pass
@@ -92,19 +102,13 @@ def parse_connection_string(connection_string: str) -> dict:
         return {}
     try:
         parsed = urlparse(connection_string)
-        # Extract username/password
         username = unquote(parsed.username) if parsed.username else None
         password = unquote(parsed.password) if parsed.password else None
-        
-        # Extract host/port
         host = parsed.hostname or "localhost"
         port = parsed.port
-        
-        # Extract database name / DB index
         database_name = parsed.path.lstrip("/") if parsed.path else ""
         if "?" in database_name:
             database_name = database_name.split("?")[0]
-            
         return {
             "host": host,
             "port": port,
@@ -118,63 +122,40 @@ def parse_connection_string(connection_string: str) -> dict:
 
 class ConnectionService:
 
-    @contextmanager
-    def _conn(self):
-        """Open a DB connection and guarantee it is closed on exit."""
-        conn = psycopg2.connect(get_settings().database_url)
-        try:
-            yield conn
-        except Exception:
-            conn.rollback()
-            raise
-        finally:
-            conn.close()
-
-    # ── Table bootstrap ──────────────────────────────────────────────────────
-
     def ensure_table(self):
-        with self._conn() as c:
-            with c.cursor() as cur:
-                cur.execute("""
-                    CREATE TABLE IF NOT EXISTS public.saved_connections (
-                        id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-                        user_id     TEXT NOT NULL DEFAULT 'public',
-                        name        VARCHAR(100) NOT NULL,
-                        db_type     VARCHAR(50)  NOT NULL,
-                        host        VARCHAR(255),
-                        port        INTEGER,
-                        database_name VARCHAR(255) DEFAULT '',
-                        username    VARCHAR(255),
-                        password    TEXT,
-                        connection_string TEXT,
-                        is_active   BOOLEAN DEFAULT false,
-                        created_at  TIMESTAMP DEFAULT NOW(),
-                        last_used_at TIMESTAMP,
-                        mdl_manifest JSONB
-                    )
-                """)
-                cur.execute("""
-                    DO $$ BEGIN
-                        ALTER TABLE public.saved_connections
-                            ADD COLUMN IF NOT EXISTS user_id TEXT NOT NULL DEFAULT 'public';
-                    EXCEPTION WHEN others THEN NULL;
-                    END $$;
-                """)
-                cur.execute("""
-                    DO $$ BEGIN
-                        ALTER TABLE public.saved_connections
-                            ADD COLUMN IF NOT EXISTS connection_string TEXT;
-                    EXCEPTION WHEN others THEN NULL;
-                    END $$;
-                """)
-                cur.execute("""
-                    DO $$ BEGIN
-                        ALTER TABLE public.saved_connections
-                            ADD COLUMN IF NOT EXISTS mdl_manifest JSONB;
-                    EXCEPTION WHEN others THEN NULL;
-                    END $$;
-                """)
-            c.commit()
+        with _open_db() as db:
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS saved_connections (
+                    id TEXT PRIMARY KEY,
+                    user_id TEXT NOT NULL DEFAULT 'public',
+                    name TEXT NOT NULL,
+                    db_type TEXT NOT NULL,
+                    host TEXT,
+                    port INTEGER,
+                    database_name TEXT DEFAULT '',
+                    username TEXT,
+                    password TEXT,
+                    connection_string TEXT,
+                    is_active INTEGER DEFAULT 0,
+                    created_at TEXT DEFAULT (datetime('now')),
+                    last_used_at TEXT,
+                    dataset_id TEXT,
+                    mdl_manifest TEXT
+                )
+            """)
+            try:
+                db.execute("ALTER TABLE saved_connections ADD COLUMN dataset_id TEXT")
+            except sqlite3.OperationalError as e:
+                if "duplicate column name" not in str(e).lower():
+                    raise
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS import_registry (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    destination_table TEXT NOT NULL,
+                    user_id TEXT NOT NULL DEFAULT 'public',
+                    imported_at TEXT DEFAULT (datetime('now'))
+                )
+            """)
 
     # ── CRUD ─────────────────────────────────────────────────────────────────
 
@@ -183,21 +164,22 @@ class ConnectionService:
     ) -> Optional[SavedConnection]:
         """Return existing connection with same db_type/host/port/database for this user, or None."""
         self.ensure_table()
-        with self._conn() as c:
-            with c.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-                cur.execute("""
-                    SELECT id,name,db_type,host,port,database_name,username,is_active,created_at,last_used_at,connection_string
-                    FROM public.saved_connections
-                    WHERE user_id=%s AND db_type=%s AND host=%s
-                      AND port IS NOT DISTINCT FROM %s AND database_name=%s
-                    LIMIT 1
-                """, (user_id, db_type, host or '', port, database_name or ''))
-                row = cur.fetchone()
-                return self._to_model(dict(row)) if row else None
+        with _open_db() as db:
+            cur = db.execute("""
+                SELECT id,name,db_type,host,port,database_name,username,is_active,created_at,last_used_at,connection_string,dataset_id
+                FROM saved_connections
+                WHERE user_id=? AND db_type=? AND coalesce(host,'')=? AND coalesce(database_name,'')=?
+                  AND (port=? OR (port IS NULL AND ? IS NULL))
+                LIMIT 1
+            """, (user_id, db_type, host or '', database_name or '', port, port))
+            row = cur.fetchone()
+            return self._to_model(dict(row)) if row else None
 
     def create_file_source(
         self, user_id: str, filename: str, destination_tables: List[str],
         connection_string: Optional[str] = None,
+        dataset_id: Optional[str] = None,
+        mdl_manifest: Optional[dict] = None,
     ) -> SavedConnection:
         """Create a single 'file' connection scoped to the tables from one import."""
         self.ensure_table()
@@ -212,28 +194,30 @@ class ConnectionService:
             username=None,
             password=None,
             connection_string=connection_string,
+            dataset_id=dataset_id,
+            mdl_manifest=mdl_manifest,
         )
 
     def _find_by_name_and_type(self, user_id: str, name: str, db_type: str) -> Optional[SavedConnection]:
-        with self._conn() as c:
-            with c.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-                cur.execute("""
-                    SELECT id,name,db_type,host,port,database_name,username,is_active,created_at,last_used_at,connection_string
-                    FROM public.saved_connections
-                    WHERE user_id=%s AND db_type=%s AND name=%s
-                    LIMIT 1
-                """, (user_id, db_type, name))
-                row = cur.fetchone()
-                return self._to_model(dict(row)) if row else None
+        with _open_db() as db:
+            cur = db.execute("""
+                SELECT id,name,db_type,host,port,database_name,username,is_active,created_at,last_used_at,connection_string,dataset_id
+                FROM saved_connections
+                WHERE user_id=? AND db_type=? AND name=?
+                LIMIT 1
+            """, (user_id, db_type, name))
+            row = cur.fetchone()
+            return self._to_model(dict(row)) if row else None
 
     def create(
         self, user_id: str, name: str, db_type: str, host: Optional[str], port: Optional[int],
         database_name: str, username: Optional[str], password: Optional[str],
         connection_string: Optional[str] = None,
+        dataset_id: Optional[str] = None,
+        mdl_manifest: Optional[dict] = None,
     ) -> SavedConnection:
         self.ensure_table()
-        
-        # If connection string is provided, parse it to fill empty fields
+
         if connection_string:
             parsed = parse_connection_string(connection_string)
             if not host: host = parsed.get("host")
@@ -243,136 +227,130 @@ class ConnectionService:
             if not password: password = parsed.get("password")
 
         conn_id = str(uuid.uuid4())
-        
-        # Try to generate MDL Manifest if the adapter supports it
-        mdl_manifest = None
-        try:
-            adapter = self._make_adapter({
-                "db_type": db_type, "host": host, "port": port,
-                "database_name": database_name, "username": username, "password": password,
-                "connection_string": connection_string,
-            })
-            if hasattr(adapter, 'generate_mdl'):
-                mdl_manifest = adapter.generate_mdl()
-        except Exception as e:
-            logger.error(f"Failed to generate MDL Manifest: {e}")
-        finally:
-            if 'adapter' in locals() and hasattr(adapter, 'close'):
-                adapter.close()
-                
-        import json
+
+        if mdl_manifest is None:
+            try:
+                adapter = self._make_adapter({
+                    "db_type": db_type, "host": host, "port": port,
+                    "database_name": database_name, "username": username, "password": password,
+                    "connection_string": connection_string, "dataset_id": dataset_id,
+                })
+                if hasattr(adapter, 'generate_mdl'):
+                    mdl_manifest = adapter.generate_mdl()
+            except Exception as e:
+                logger.error(f"Failed to generate MDL Manifest: {e}")
+            finally:
+                if 'adapter' in locals() and hasattr(adapter, 'close'):
+                    adapter.close()
+
         mdl_json = json.dumps(mdl_manifest) if mdl_manifest else None
 
-        with self._conn() as c:
-            with c.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-                cur.execute("""
-                    INSERT INTO public.saved_connections
-                        (id, user_id, name, db_type, host, port, database_name, username, password, connection_string, mdl_manifest)
-                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
-                    RETURNING id,name,db_type,host,port,database_name,username,is_active,created_at,connection_string
-                """, (conn_id, user_id, name, db_type, host, port, database_name or "", username, password, connection_string, mdl_json))
-                row = dict(cur.fetchone())
-            c.commit()
-        return self._to_model(row)
+        with _open_db() as db:
+            db.execute("""
+                INSERT INTO saved_connections
+                    (id, user_id, name, db_type, host, port, database_name, username, password, connection_string, dataset_id, mdl_manifest)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+            """, (conn_id, user_id, name, db_type, host, port, database_name or "", username, password, connection_string, dataset_id, mdl_json))
+            cur = db.execute(
+                "SELECT id,name,db_type,host,port,database_name,username,is_active,created_at,connection_string,dataset_id FROM saved_connections WHERE id=?",
+                (conn_id,)
+            )
+            row = cur.fetchone()
+        return self._to_model(dict(row))
 
     def get_by_id(self, conn_id: str, user_id: str) -> Optional[SavedConnection]:
         self.ensure_table()
-        with self._conn() as c:
-            with c.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-                cur.execute(
-                    "SELECT id,name,db_type,host,port,database_name,username,is_active,created_at,last_used_at,connection_string FROM public.saved_connections WHERE id=%s AND user_id=%s",
-                    (conn_id, user_id),
-                )
-                row = cur.fetchone()
-                return self._to_model(dict(row)) if row else None
+        with _open_db() as db:
+            cur = db.execute(
+                "SELECT id,name,db_type,host,port,database_name,username,is_active,created_at,last_used_at,connection_string,dataset_id FROM saved_connections WHERE id=? AND user_id=?",
+                (conn_id, user_id),
+            )
+            row = cur.fetchone()
+            return self._to_model(dict(row)) if row else None
 
     def get_by_id_raw(self, conn_id: str, user_id: str) -> Optional[dict]:
         """Return full row including mdl_manifest (for internal/gateway use only)."""
         try:
             self.ensure_table()
-            with self._conn() as c:
-                with c.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-                    cur.execute(
-                        "SELECT * FROM public.saved_connections WHERE id=%s AND user_id=%s",
-                        (conn_id, user_id),
-                    )
-                    row = cur.fetchone()
-            return dict(row) if row else None
+            with _open_db() as db:
+                cur = db.execute(
+                    "SELECT * FROM saved_connections WHERE id=? AND user_id=?",
+                    (conn_id, user_id),
+                )
+                row = cur.fetchone()
+            return self._parse_raw(dict(row)) if row else None
         except Exception as e:
             logger.error(f"get_by_id_raw: {e}")
             return None
 
     def list_all(self, user_id: str) -> List[SavedConnection]:
         self.ensure_table()
-        with self._conn() as c:
-            with c.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-                cur.execute("""
-                    SELECT id,name,db_type,host,port,database_name,username,
-                           is_active,created_at,last_used_at,connection_string
-                    FROM public.saved_connections
-                    WHERE user_id=%s
-                    ORDER BY is_active DESC, created_at DESC
-                """, (user_id,))
-                return [self._to_model(dict(r)) for r in cur.fetchall()]
+        with _open_db() as db:
+            cur = db.execute("""
+                SELECT id,name,db_type,host,port,database_name,username,
+                       is_active,created_at,last_used_at,connection_string,dataset_id
+                FROM saved_connections
+                WHERE user_id=?
+                ORDER BY is_active DESC, created_at DESC
+            """, (user_id,))
+            return [self._to_model(dict(r)) for r in cur.fetchall()]
 
     def delete(self, conn_id: str, user_id: str) -> bool:
         from core.storage_writer import storage_writer
-        with self._conn() as c:
-            with c.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-                cur.execute(
-                    "SELECT db_type, database_name FROM public.saved_connections WHERE id=%s AND user_id=%s",
-                    (conn_id, user_id),
-                )
-                row = cur.fetchone()
-                cur.execute("DELETE FROM public.saved_connections WHERE id=%s AND user_id=%s", (conn_id, user_id))
-                ok = cur.rowcount > 0
-                if ok and row and row.get("db_type") == "file":
-                    table_names = [t.strip() for t in (row.get("database_name") or "").split(",") if t.strip()]
-                    for table_name in table_names:
-                        # Delete from Supabase Storage (new approach)
-                        storage_writer.delete_logical_table(table_name)
-                        # Also clean up legacy PostgreSQL tables if they exist
-                        cur.execute('DROP TABLE IF EXISTS public."{}"'.format(table_name.replace('"', '""')))
-                        cur.execute(
-                            "DELETE FROM public.import_registry WHERE destination_table=%s",
-                            (table_name,),
-                        )
-            c.commit()
+        with _open_db() as db:
+            cur = db.execute(
+                "SELECT db_type, database_name, dataset_id FROM saved_connections WHERE id=? AND user_id=?",
+                (conn_id, user_id),
+            )
+            row = cur.fetchone()
+            row_data = dict(row) if row else None
+
+            del_cur = db.execute(
+                "DELETE FROM saved_connections WHERE id=? AND user_id=?",
+                (conn_id, user_id),
+            )
+            ok = del_cur.rowcount > 0
+
+            if ok and row_data and row_data.get("db_type") == "file":
+                if row_data.get("dataset_id"):
+                    storage_writer.delete_dataset(row_data["dataset_id"])
+                    return ok
+                table_names = [t.strip() for t in (row_data.get("database_name") or "").split(",") if t.strip()]
+                for table_name in table_names:
+                    storage_writer.delete_logical_table(table_name)
+                    db.execute(
+                        "DELETE FROM import_registry WHERE destination_table=?",
+                        (table_name,),
+                    )
         return ok
 
     # ── Activation ───────────────────────────────────────────────────────────
 
     def activate(self, conn_id: str, user_id: str) -> bool:
-        with self._conn() as c:
-            with c.cursor() as cur:
-                # Only deactivate this user's connections
-                cur.execute("UPDATE public.saved_connections SET is_active=false WHERE user_id=%s", (user_id,))
-                cur.execute(
-                    "UPDATE public.saved_connections SET is_active=true, last_used_at=NOW() WHERE id=%s AND user_id=%s",
-                    (conn_id, user_id),
-                )
-                ok = cur.rowcount > 0
-            c.commit()
+        with _open_db() as db:
+            db.execute("UPDATE saved_connections SET is_active=0 WHERE user_id=?", (user_id,))
+            cur = db.execute(
+                "UPDATE saved_connections SET is_active=1, last_used_at=datetime('now') WHERE id=? AND user_id=?",
+                (conn_id, user_id),
+            )
+            ok = cur.rowcount > 0
         return ok
 
     def deactivate_all(self, user_id: str):
-        with self._conn() as c:
-            with c.cursor() as cur:
-                cur.execute("UPDATE public.saved_connections SET is_active=false WHERE user_id=%s", (user_id,))
-            c.commit()
+        with _open_db() as db:
+            db.execute("UPDATE saved_connections SET is_active=0 WHERE user_id=?", (user_id,))
 
     def get_active_raw(self, user_id: str) -> Optional[dict]:
         """Return full row including password and mdl_manifest (internal use only)."""
         try:
             self.ensure_table()
-            with self._conn() as c:
-                with c.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-                    cur.execute(
-                        "SELECT * FROM public.saved_connections WHERE is_active=true AND user_id=%s LIMIT 1",
-                        (user_id,),
-                    )
-                    row = cur.fetchone()
-            return dict(row) if row else None
+            with _open_db() as db:
+                cur = db.execute(
+                    "SELECT * FROM saved_connections WHERE is_active=1 AND user_id=? LIMIT 1",
+                    (user_id,),
+                )
+                row = cur.fetchone()
+            return self._parse_raw(dict(row)) if row else None
         except Exception as e:
             logger.error(f"get_active_raw: {e}")
             return None
@@ -385,23 +363,21 @@ class ConnectionService:
 
     def test_by_id(self, conn_id: str, user_id: str) -> Tuple[bool, str]:
         self.ensure_table()
-        with self._conn() as c:
-            with c.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-                cur.execute(
-                    "SELECT * FROM public.saved_connections WHERE id=%s AND user_id=%s",
-                    (conn_id, user_id),
-                )
-                row = cur.fetchone()
+        with _open_db() as db:
+            cur = db.execute(
+                "SELECT * FROM saved_connections WHERE id=? AND user_id=?",
+                (conn_id, user_id),
+            )
+            row = cur.fetchone()
         if not row:
             return False, "Connection not found"
-        return self._test_row(dict(row))
+        return self._test_row(self._parse_raw(dict(row)))
 
     def test_params(
         self, db_type: str, host: Optional[str], port: Optional[int],
         database_name: str, username: Optional[str], password: Optional[str],
         connection_string: Optional[str] = None,
     ) -> Tuple[bool, str]:
-        # If connection string is provided, parse it
         if connection_string:
             parsed = parse_connection_string(connection_string)
             if not host: host = parsed.get("host")
@@ -463,6 +439,15 @@ class ConnectionService:
 
     # ── Internal helpers ─────────────────────────────────────────────────────
 
+    def _parse_raw(self, row: dict) -> dict:
+        """Parse mdl_manifest TEXT → dict in a raw row."""
+        if row and isinstance(row.get("mdl_manifest"), str):
+            try:
+                row["mdl_manifest"] = json.loads(row["mdl_manifest"])
+            except (json.JSONDecodeError, TypeError):
+                row["mdl_manifest"] = None
+        return row
+
     def _test_row(self, row: dict) -> Tuple[bool, str]:
         adapter = self._make_adapter(row)
         try:
@@ -481,6 +466,7 @@ class ConnectionService:
         u = row.get("username") or ""
         pw = row.get("password") or ""
         cs = row.get("connection_string") or None
+        dataset_id = row.get("dataset_id") or None
         if t == "postgresql": return PostgreSQLAdapter(h, p, db, u, pw, connection_string=cs)
         if t == "mysql":      return MySQLAdapter(h, p, db, u, pw)
         if t == "mongodb":    return MongoDBAdapter(h, p, db, u, pw, connection_string=cs)
@@ -490,7 +476,7 @@ class ConnectionService:
         if t == "file":
             tables = {x.strip() for x in db.split(",") if x.strip()}
             from core.storage_writer import storage_writer
-            entries = storage_writer.get_storage_entries(list(tables))
+            entries = storage_writer.get_storage_entries(list(tables), dataset_id=dataset_id or "")
             if entries:
                 return _StorageRegistryAdapter(entries, tables)
             # Fallback: legacy PostgreSQL-based file import
@@ -528,6 +514,7 @@ class ConnectionService:
             created_at=str(row["created_at"]) if row.get("created_at") else None,
             last_used_at=str(row["last_used_at"]) if row.get("last_used_at") else None,
             connection_string=row.get("connection_string"),
+            dataset_id=row.get("dataset_id"),
         )
 
 
