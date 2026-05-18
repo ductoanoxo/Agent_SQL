@@ -78,6 +78,15 @@ async def get_active(x_user_id: str = Header(default="public")):
     return {"success": True, "connection": active}
 
 
+@router.get("/active/full")
+async def get_active_full(x_user_id: str = Header(default="public")):
+    """Return active connection including password and mdl_manifest (internal use by query-service)."""
+    raw = connection_service.get_active_raw(user_id=x_user_id)
+    if not raw:
+        return {"success": True, "connection": None}
+    return {"success": True, "connection": raw}
+
+
 @router.get("/schema", response_model=SchemaResponse)
 async def get_active_schema(x_user_id: str = Header(default="public")):
     """Return schema of active connection (consumed by nl2sql schema_cache)."""

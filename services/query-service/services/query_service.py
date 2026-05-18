@@ -29,7 +29,7 @@ class QueryService:
         # 1. Semantic Translation (skip for file/duckdb — those use storage/DuckDB execution, not a SQL server)
         db_type_active = active.get("db_type", "") if active else ""
         mdl_manifest = active.get("mdl_manifest") if active else None
-        if mdl_manifest and SessionContext and db_type_active not in ("file", "duckdb"):
+        if mdl_manifest and SessionContext:
             try:
                 # Format manifest for wren-core (Rust deserialization format expectations)
                 if isinstance(mdl_manifest, str):
@@ -38,16 +38,18 @@ class QueryService:
                 formatted_manifest = _format_manifest_for_wren(mdl_manifest)
                 manifest_json = json.dumps(formatted_manifest)
                 mdl_base64 = base64.b64encode(manifest_json.encode('utf-8')).decode('utf-8')
-                _WREN_TYPE_MAP = {"FILE": "POSTGRES", "SUPABASE": "POSTGRES"}
+                _WREN_TYPE_MAP = {"FILE": "DUCKDB", "SUPABASE": "POSTGRES"}
                 db_type = active.get("db_type", "POSTGRES").upper()
                 db_type = _WREN_TYPE_MAP.get(db_type, db_type)
                 ctx = SessionContext(mdl_base64=mdl_base64, data_source=db_type)
                 dialect_sql = ctx.transform_sql(sql)
+                # MySQL doesn't support NULLS FIRST/LAST — strip them
+                if db_type == "MYSQL":
+                    dialect_sql = re.sub(r'\s+NULLS\s+(FIRST|LAST)', '', dialect_sql, flags=re.IGNORECASE)
                 logger.info(f"Translated Semantic SQL to {db_type} Dialect: {dialect_sql}")
                 sql = dialect_sql
             except Exception as e:
-                logger.error(f"Semantic translation failed: {e}")
-                return QueryResult(success=False, error=f"Semantic translation error: {e}")
+                logger.warning(f"Semantic translation failed, falling back to direct SQL: {e}")
 
 
         # 2. Validation
@@ -130,7 +132,12 @@ class QueryService:
         # Try Storage-based execution (DuckDB on Parquet files)
         try:
             start = time.perf_counter()
-            result = execute_on_storage(sql, allowed_tables, db_manager._settings.QUERY_MAX_ROWS)
+            result = execute_on_storage(
+                sql,
+                allowed_tables,
+                db_manager._settings.QUERY_MAX_ROWS,
+                dataset_id=conn_row.get("dataset_id") or "",
+            )
             duration_ms = int((time.perf_counter() - start) * 1000)
             return QueryResult(
                 columns=result["columns"],
@@ -167,28 +174,13 @@ def _extract_referenced_tables(sql: str) -> set[str]:
     }
 
     refs: set[str] = set()
-    table_token = re.compile(r'^((?:"?[a-zA-Z_][\w]*"?\.)?"?[a-zA-Z_][\w]*"?)')
-    clause_end = (
-        r"(?=\bWHERE\b|\bGROUP\s+BY\b|\bORDER\s+BY\b|\bHAVING\b|\bLIMIT\b|"
-        r"\bOFFSET\b|\bUNION\b|\bEXCEPT\b|\bINTERSECT\b|$)"
-    )
-
-    for segment_match in re.finditer(r"\bFROM\s+(.+?)" + clause_end, clean_sql, re.IGNORECASE | re.DOTALL):
-        segment = re.sub(r"\b(?:INNER|LEFT|RIGHT|FULL|CROSS)?\s*JOIN\b", ",", segment_match.group(1), flags=re.IGNORECASE)
-        for part in segment.split(","):
-            part = re.split(r"\bON\b", part, maxsplit=1, flags=re.IGNORECASE)[0].strip()
-            if not part or part.startswith("("):
-                continue
-            token = table_token.search(part)
-            if token:
-                _add_table_ref(refs, token.group(1), cte_names)
-
-    for join_match in re.finditer(
-        r"\bJOIN\s+((?:\"?[a-zA-Z_][\w]*\"?\.)?\"?[a-zA-Z_][\w]*\"?)",
+    relation = r'(?:"?[a-zA-Z_][\w]*"?\.){0,2}"?[a-zA-Z_][\w]*"?'
+    for match in re.finditer(
+        rf"\b(?:FROM|JOIN)\s+(?!\()({relation})",
         clean_sql,
         re.IGNORECASE,
     ):
-        _add_table_ref(refs, join_match.group(1), cte_names)
+        _add_table_ref(refs, match.group(1), cte_names)
     return refs
 
 
@@ -218,67 +210,13 @@ def _add_table_ref(refs: set[str], raw_name: str, cte_names: set[str]) -> None:
 
 
 def _format_manifest_for_wren(manifest: dict) -> dict:
-    """Format MDL manifest to match wren-core Rust deserialization expectations (camelCase + struct tableReference)."""
+    """Format MDL manifest to match wren-core expectations without dropping semantic columns."""
     import copy
     manifest = copy.deepcopy(manifest)
 
-    # 1. First, separate relationship attributes from physical columns so physical columns are not hidden
-    for m in manifest.get("models", []):
-        new_cols = []
-        for col in m.get("columns", []):
-            if "relationship" in col:
-                cleaned_col = {
-                    "name": col["name"],
-                    "type": col["type"],
-                    "is_calculated": col.get("is_calculated", False)
-                }
-                new_cols.append(cleaned_col)
-            else:
-                new_cols.append(col)
-        m["columns"] = new_cols
-
-    # 2. Add distinct virtual relationship columns to models based on relationships
-    for rel in manifest.get("relationships", []):
-        models_in_rel = rel.get("models", [])
-        if len(models_in_rel) < 2:
-            continue
-        rel_name = rel.get("name")
-        cond = rel.get("condition", "")
-        if "=" not in cond:
-            continue
-        
-        try:
-            parts = cond.split("=")
-            left_side = parts[0].strip().split(".")
-            right_side = parts[1].strip().split(".")
-            if len(left_side) >= 2 and len(right_side) >= 2:
-                fk_model = left_side[0]
-                pk_model = right_side[0]
-                
-                # Add virtual column to fk_model pointing to pk_model
-                for m in manifest.get("models", []):
-                    if m["name"] == fk_model:
-                        if not any(c["name"] == pk_model for c in m["columns"]):
-                            m["columns"].append({
-                                "name": pk_model,
-                                "type": pk_model,
-                                "relationship": rel_name,
-                                "is_calculated": False
-                            })
-                    # Add virtual column to pk_model pointing to fk_model
-                    elif m["name"] == pk_model:
-                        if not any(c["name"] == fk_model for c in m["columns"]):
-                            m["columns"].append({
-                                "name": fk_model,
-                                "type": fk_model,
-                                "relationship": rel_name,
-                                "is_calculated": False
-                            })
-        except Exception:
-            pass
-
-    # 3. Apply camelCase format
     def convert_to_camel(snake_str):
+        if snake_str in {"tableReference", "primaryKey", "joinType", "refSql"}:
+            return snake_str
         components = snake_str.split('_')
         return components[0] + ''.join(x.title() for x in components[1:])
 
@@ -297,16 +235,16 @@ def _format_manifest_for_wren(manifest: dict) -> dict:
 
     camel_manifest = map_dict_keys(manifest)
     
-    # 4. Wrap tableReference in struct: {"schema": "...", "table": "..."}
     for m in camel_manifest.get("models", []):
         if "tableReference" in m and isinstance(m["tableReference"], str):
             ref = m["tableReference"]
             if "." in ref:
                 parts = ref.split(".")
-                m["tableReference"] = {"schema": parts[0], "table": parts[1]}
+                if len(parts) == 3:
+                    m["tableReference"] = {"catalog": parts[0], "schema": parts[1], "table": parts[2]}
+                else:
+                    m["tableReference"] = {"schema": parts[0], "table": parts[1]}
             else:
                 m["tableReference"] = {"schema": "public", "table": ref}
                 
     return camel_manifest
-
-

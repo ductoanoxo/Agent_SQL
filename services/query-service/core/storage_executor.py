@@ -1,21 +1,52 @@
-"""Execute SQL via DuckDB reading Parquet files directly from Supabase Storage (httpfs)."""
+"""Execute SQL in DuckDB over Parquet files stored in Supabase Storage."""
 
 import logging
+from typing import List
+
+import duckdb
+import httpx
 import psycopg2
 import psycopg2.extras
-import httpx
-import duckdb
-from typing import List
+
 from core.config import get_settings
 
 logger = logging.getLogger(__name__)
 
 
-def _get_storage_entries(logical_names: List[str]) -> dict:
+def _get_dataset_entries(dataset_id: str, logical_names: List[str]) -> dict:
+    s = get_settings()
+    if not dataset_id:
+        return {}
+    conn = psycopg2.connect(s.database_url)
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                """
+                SELECT logical_name, parquet_storage_path, columns, row_count
+                FROM public.dataset_tables
+                WHERE dataset_id = %s
+                  AND logical_name = ANY(%s)
+                """,
+                (dataset_id, logical_names),
+            )
+            return {r["logical_name"]: dict(r) for r in cur.fetchall()}
+    finally:
+        conn.close()
+
+
+def _get_legacy_storage_entries(logical_names: List[str]) -> dict:
+    """Compatibility for older rows if storage_registry still exists."""
     s = get_settings()
     conn = psycopg2.connect(s.database_url)
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                """
+                SELECT to_regclass('public.storage_registry') IS NOT NULL AS exists
+                """
+            )
+            if not cur.fetchone()["exists"]:
+                return {}
             cur.execute(
                 "SELECT * FROM public.storage_registry WHERE logical_name = ANY(%s)",
                 (logical_names,),
@@ -38,7 +69,6 @@ def _get_signed_url(storage_path: str) -> str:
     )
     resp.raise_for_status()
     signed = resp.json().get("signedURL", "")
-    # Supabase returns /object/sign/... (missing /storage/v1 prefix)
     if not signed.startswith("http"):
         if signed.startswith("/object/"):
             signed = "/storage/v1" + signed
@@ -55,12 +85,25 @@ def _make_duckdb_conn() -> duckdb.DuckDBPyConnection:
     return conn
 
 
-def execute_on_storage(sql: str, allowed_tables: set, max_rows: int = 1000) -> dict:
+def _sql_literal(value: str) -> str:
+    return "'" + value.replace("'", "''") + "'"
+
+
+def execute_on_storage(
+    sql: str,
+    allowed_tables: set,
+    max_rows: int = 1000,
+    dataset_id: str = "",
+) -> dict:
     """
-    Create DuckDB views backed by Parquet files in Supabase Storage (via signed URL),
-    execute SQL directly — no download, no temp files.
+    Create DuckDB in-memory views backed by Supabase Storage Parquet files.
+
+    This never creates data tables in Supabase Postgres.
     """
-    entries = _get_storage_entries(list(allowed_tables))
+    logical_names = sorted(allowed_tables)
+    entries = _get_dataset_entries(dataset_id, logical_names) if dataset_id else {}
+    if not entries:
+        entries = _get_legacy_storage_entries(logical_names)
 
     if not entries:
         raise ValueError(
@@ -69,43 +112,40 @@ def execute_on_storage(sql: str, allowed_tables: set, max_rows: int = 1000) -> d
         )
 
     conn = _make_duckdb_conn()
-
-    for name, entry in entries.items():
-        signed_url = _get_signed_url(entry["storage_path"])
-        fmt = (entry.get("file_format") or "parquet").lower()
-
-        # Fallback: infer from storage path when format metadata is wrong/missing
-        storage_path = entry.get("storage_path", "")
-        if fmt == "parquet" and not storage_path.endswith(".parquet"):
+    try:
+        for name, entry in entries.items():
+            storage_path = entry.get("parquet_storage_path") or entry.get("storage_path")
+            if not storage_path:
+                continue
+            signed_url = _get_signed_url(storage_path)
             if storage_path.endswith(".csv"):
-                fmt = "csv"
+                reader = f"read_csv_auto({_sql_literal(signed_url)})"
             elif storage_path.endswith(".json"):
-                fmt = "json"
+                reader = f"read_json_auto({_sql_literal(signed_url)})"
+            else:
+                reader = f"read_parquet({_sql_literal(signed_url)})"
+            conn.execute(f'CREATE VIEW "{name}" AS SELECT * FROM {reader}')
+            logger.info("DuckDB view %s -> %s", name, storage_path)
 
-        if fmt == "csv":
-            reader = f"read_csv_auto('{signed_url}')"
-        elif fmt == "json":
-            reader = f"read_json_auto('{signed_url}')"
-        else:
-            reader = f"read_parquet('{signed_url}')"
+        import re
+        clean_sql = re.sub(
+            r'\b(?:memory|storage)\."?main"?\."?([a-zA-Z_]\w*)"?',
+            r'"\1"',
+            sql,
+            flags=re.IGNORECASE,
+        )
+        clean_sql = re.sub(r'\b(?:memory|storage|main)\."?([a-zA-Z_]\w*)"?', r'"\1"', clean_sql, flags=re.IGNORECASE)
+        rel = conn.execute(clean_sql)
+        columns = [d[0] for d in rel.description] if rel.description else []
+        rows_raw = rel.fetchmany(max_rows + 1)
+        truncated = len(rows_raw) > max_rows
+        rows = [dict(zip(columns, r)) for r in rows_raw[:max_rows]]
 
-        conn.execute(f'CREATE VIEW "{name}" AS SELECT * FROM {reader}')
-        logger.info(f"DuckDB view '{name}' [{fmt}] → {entry['storage_path']}")
-
-    # DuckDB views are created with bare names (no schema prefix).
-    # Strip any "storage." or "main." prefix the LLM may have generated from the MDL manifest.
-    import re
-    clean_sql = re.sub(r'\b(?:storage|main)\."?([a-zA-Z_]\w*)"?', r'"\1"', sql, flags=re.IGNORECASE)
-    rel = conn.execute(clean_sql)
-    columns = [d[0] for d in rel.description] if rel.description else []
-    rows_raw = rel.fetchmany(max_rows + 1)
-
-    truncated = len(rows_raw) > max_rows
-    rows = [dict(zip(columns, r)) for r in rows_raw[:max_rows]]
-
-    return {
-        "columns": columns,
-        "rows": rows,
-        "row_count": len(rows),
-        "truncated": truncated,
-    }
+        return {
+            "columns": columns,
+            "rows": rows,
+            "row_count": len(rows),
+            "truncated": truncated,
+        }
+    finally:
+        conn.close()

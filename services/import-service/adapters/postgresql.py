@@ -167,7 +167,7 @@ class PostgreSQLAdapter(BaseAdapter):
                     })
                 models.append({
                     "name": table,
-                    "table_reference": table,
+                    "table_reference": {"catalog": "", "schema": "public", "table": table},
                     "columns": model_cols,
                     "primary_key": pks.get(table)
                 })

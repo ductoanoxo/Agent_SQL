@@ -89,7 +89,7 @@ class MySQLAdapter(BaseAdapter):
                     })
                 models.append({
                     "name": table,
-                    "table_reference": table,
+                    "table_reference": {"catalog": "", "schema": db_name, "table": table},
                     "columns": model_cols,
                     "primary_key": pks.get(table)
                 })

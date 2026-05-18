@@ -42,6 +42,7 @@ class GatewayService:
                     "username": conn.get("username"),
                     "db_type": conn.get("db_type", "postgresql"),
                     "connection_string": conn.get("connection_string"),
+                    "dataset_id": conn.get("dataset_id"),
                     "mdl_manifest": data.get("mdl_manifest"),
                 }
         except Exception as e:
