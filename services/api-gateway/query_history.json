@@ -4306,5 +4306,29 @@
     "row_count": 1,
     "duration_ms": 0,
     "source": "ai"
+  },
+  {
+    "id": 360,
+    "timestamp": "2026-05-18T17:04:39.023334+00:00",
+    "question": "Li\u1ec7t k\u00ea 5 s\u1ea3n ph\u1ea9m \u0111\u1ea7u ti\u00ean",
+    "sql_query": "SELECT id, name, category, price, stock_quantity FROM products LIMIT 5",
+    "sql_original": null,
+    "explanation": "The SQL query correctly retrieves the first 5 products from the 'products' table.",
+    "success": false,
+    "row_count": 0,
+    "duration_ms": 0,
+    "source": "ai"
+  },
+  {
+    "id": 361,
+    "timestamp": "2026-05-18T17:05:07.164106+00:00",
+    "question": "Show me all users",
+    "sql_query": "SELECT users.id, users.name, users.email, users.city, users.country, users.created_at FROM users LIMIT 100",
+    "sql_original": null,
+    "explanation": "The SQL query correctly retrieves all users with their ID, name, email, city, country, and creation date, limited to 100 results.",
+    "success": false,
+    "row_count": 0,
+    "duration_ms": 0,
+    "source": "ai"
   }
 ]

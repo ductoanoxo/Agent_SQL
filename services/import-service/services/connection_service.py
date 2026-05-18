@@ -2,7 +2,6 @@
 
 import json
 import logging
-import sqlite3
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
@@ -24,19 +23,66 @@ logger = logging.getLogger(__name__)
 _SQL_TYPES = {"postgresql", "mysql", "sqlite", "duckdb", "file"}
 
 
-def _db_path() -> Path:
-    data_dir = Path(get_settings().DATA_DIR).expanduser()
-    data_dir.mkdir(parents=True, exist_ok=True)
-    return data_dir / "connections.db"
+class RowWrapper(dict):
+    def __init__(self, d):
+        super().__init__(d)
+        self._values = list(d.values())
+
+    def __getitem__(self, item):
+        if isinstance(item, int):
+            return self._values[item]
+        return super().__getitem__(item)
+
+
+class PostgresCursorWrapper:
+    def __init__(self, cursor):
+        self.cursor = cursor
+
+    def execute(self, sql: str, params: tuple = ()):
+        # Translate table names to app_private Postgres schema
+        sql = sql.replace("saved_connections", "app_private.connections")
+        sql = sql.replace("connection_members", "app_private.connection_members")
+        sql = sql.replace("user_active_connections", "app_private.user_active_connections")
+        sql = sql.replace("import_registry", "app_private.import_registry")
+        
+        # Translate placeholders (? -> %s)
+        sql = sql.replace("?", "%s")
+        
+        # Translate SQLite datetime functions
+        sql = sql.replace("datetime('now')", "now()")
+        
+        self.cursor.execute(sql, params)
+        return self
+
+    def fetchone(self):
+        row = self.cursor.fetchone()
+        return RowWrapper(row) if row else None
+
+    def fetchall(self):
+        rows = self.cursor.fetchall()
+        return [RowWrapper(row) for row in rows]
+
+    @property
+    def rowcount(self):
+        return self.cursor.rowcount
 
 
 @contextmanager
 def _open_db():
-    conn = sqlite3.connect(str(_db_path()), check_same_thread=False)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
+    import psycopg2
+    import psycopg2.extras
+    settings = get_settings()
+    conn = psycopg2.connect(
+        host=settings.SUPABASE_DB_HOST,
+        port=settings.SUPABASE_DB_PORT,
+        dbname=settings.SUPABASE_DB_NAME,
+        user=settings.SUPABASE_DB_USER,
+        password=settings.SUPABASE_DB_PASSWORD,
+        connect_timeout=10,
+    )
     try:
-        yield conn
+        cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        yield PostgresCursorWrapper(cursor)
         conn.commit()
     except Exception:
         conn.rollback()
@@ -123,56 +169,7 @@ def parse_connection_string(connection_string: str) -> dict:
 class ConnectionService:
 
     def ensure_table(self):
-        with _open_db() as db:
-            db.execute("""
-                CREATE TABLE IF NOT EXISTS saved_connections (
-                    id TEXT PRIMARY KEY,
-                    user_id TEXT NOT NULL DEFAULT 'public',
-                    name TEXT NOT NULL,
-                    db_type TEXT NOT NULL,
-                    host TEXT,
-                    port INTEGER,
-                    database_name TEXT DEFAULT '',
-                    username TEXT,
-                    password TEXT,
-                    connection_string TEXT,
-                    is_active INTEGER DEFAULT 0,
-                    created_at TEXT DEFAULT (datetime('now')),
-                    last_used_at TEXT,
-                    dataset_id TEXT,
-                    mdl_manifest TEXT
-                )
-            """)
-            try:
-                db.execute("ALTER TABLE saved_connections ADD COLUMN dataset_id TEXT")
-            except sqlite3.OperationalError as e:
-                if "duplicate column name" not in str(e).lower():
-                    raise
-            db.execute("""
-                CREATE TABLE IF NOT EXISTS connection_members (
-                    connection_id TEXT NOT NULL,
-                    email TEXT NOT NULL,
-                    role TEXT NOT NULL DEFAULT 'viewer',
-                    granted_by TEXT,
-                    created_at TEXT DEFAULT (datetime('now')),
-                    PRIMARY KEY (connection_id, email)
-                )
-            """)
-            db.execute("""
-                CREATE TABLE IF NOT EXISTS user_active_connections (
-                    user_id TEXT PRIMARY KEY,
-                    connection_id TEXT NOT NULL,
-                    activated_at TEXT DEFAULT (datetime('now'))
-                )
-            """)
-            db.execute("""
-                CREATE TABLE IF NOT EXISTS import_registry (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    destination_table TEXT NOT NULL,
-                    user_id TEXT NOT NULL DEFAULT 'public',
-                    imported_at TEXT DEFAULT (datetime('now'))
-                )
-            """)
+        pass
 
 
     # ── CRUD ─────────────────────────────────────────────────────────────────
