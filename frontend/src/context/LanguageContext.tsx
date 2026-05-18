@@ -33,6 +33,11 @@ export const translations = {
     connect_hub: 'Connection Hub',
     connect_manage: 'Manage Connections',
     connect_import: 'Import New Data',
+    connect_no_active: 'No Active Source',
+    connect_start_querying: 'Connect to start querying',
+    connect_status_active: 'Active',
+    connect_share_tooltip: 'Share Connection',
+    connect_delete_tooltip: 'Delete Connection',
 
     // Results
     result_error: 'Error',
@@ -125,6 +130,11 @@ export const translations = {
     connect_hub: 'Trung tâm kết nối',
     connect_manage: 'Quản lý kết nối',
     connect_import: 'Nhập dữ liệu mới',
+    connect_no_active: 'Chưa có nguồn hoạt động',
+    connect_start_querying: 'Kết nối để bắt đầu truy vấn',
+    connect_status_active: 'Hoạt động',
+    connect_share_tooltip: 'Chia sẻ kết nối',
+    connect_delete_tooltip: 'Xóa kết nối',
 
     // Results
     result_error: 'Lỗi',

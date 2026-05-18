@@ -182,7 +182,7 @@ export default function HeroSearchInput({
         />
         <button type="submit" className="hero-btn-submit" disabled={isLoading || !query.trim()}>
           {isLoading ? (
-            <div className="hero-spinner"></div>
+            <div className="hero-spinner" />
           ) : (
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 7-7 7 7" /><path d="M12 19V5" /></svg>
           )}
@@ -207,7 +207,7 @@ export default function HeroSearchInput({
             {showConnectMenu && (
               <div className="connect-dropdown">
                 <div className="connect-dropdown-header">
-                  <span>Connection Hub</span>
+                  <span>{t('connect_hub')}</span>
                   {activeConnectionName && (
                     <div className="connect-card-status-dot active"
                       style={{ background: '#22c55e', width: 8, height: 8 }} />
@@ -242,7 +242,7 @@ export default function HeroSearchInput({
                               {isActive && (
                                 <span className="connect-card-status-pill">
                                   <span className="pulse-dot" />
-                                  Active
+                                  {t('connect_status_active')}
                                 </span>
                               )}
                             </div>
@@ -252,7 +252,7 @@ export default function HeroSearchInput({
                           <div className="connect-card-actions" onClick={e => e.stopPropagation()}>
                             <button
                               type="button"
-                              title="Share Connection"
+                              title={t('connect_share_tooltip')}
                               className="action-icon-btn share"
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -264,7 +264,7 @@ export default function HeroSearchInput({
                             </button>
                             <button
                               type="button"
-                              title="Delete Connection"
+                              title={t('connect_delete_tooltip')}
                               className="action-icon-btn delete"
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -283,22 +283,21 @@ export default function HeroSearchInput({
                         <Database size={20} />
                       </div>
                       <div className="connect-card-info">
-                        <div className="connect-card-label">No Active Source</div>
-                        <div className="connect-card-title" style={{ fontSize: 12 }}>Connect to start querying</div>
+                        <div className="connect-card-label">{t('connect_no_active')}</div>
+                        <div className="connect-card-title" style={{ fontSize: 12 }}>{t('connect_start_querying')}</div>
                       </div>
                     </div>
                   )}
                 </div>
 
                 <div className="connect-dropdown-actions">
-
                   <button
                     type="button"
                     className="connect-dropdown-item"
                     onClick={() => { setShowConnectMenu(false); onConnectionsClick?.(); }}
                   >
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" /><circle cx="12" cy="12" r="3" /></svg>
-                    Manage Connections
+                    {t('connect_manage')}
                   </button>
                   <button
                     type="button"
@@ -306,7 +305,7 @@ export default function HeroSearchInput({
                     onClick={() => { setShowConnectMenu(false); onConnectClick?.(); }}
                   >
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="17 8 12 3 7 8" /><line x1="12" y1="3" x2="12" y2="15" /></svg>
-                    Import New Data
+                    {t('connect_import')}
                   </button>
                 </div>
               </div>
@@ -316,10 +315,10 @@ export default function HeroSearchInput({
             type="button"
             className="hero-action-btn"
             onClick={() => onPreviewClick?.()}
-            title="Preview Database Schema"
+            title={t('hero_preview')}
           >
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
-            Preview Schema
+            {t('hero_preview')}
           </button>
           <button
             type="button"
