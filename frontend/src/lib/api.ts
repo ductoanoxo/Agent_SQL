@@ -111,6 +111,7 @@ export async function createConnection(payload: any): Promise<{ success: boolean
     headers: await getAuthHeaders(),
     body: JSON.stringify(payload),
   });
+  if (!res.ok) throw new Error(`API error: ${res.status} ${res.statusText}`);
   return res.json();
 }
 
@@ -120,6 +121,7 @@ export async function updateConnection(connectionId: string, payload: any): Prom
     headers: await getAuthHeaders(),
     body: JSON.stringify(payload),
   });
+  if (!res.ok) throw new Error(`API error: ${res.status} ${res.statusText}`);
   return res.json();
 }
 

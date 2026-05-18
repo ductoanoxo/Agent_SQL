@@ -1,5 +1,6 @@
 """Validator Agent — Validates generated SQL for safety and correctness."""
 
+import json
 import logging
 from core.llm_client import BaseLLMClient
 from core.prompts import VALIDATOR_AGENT_PROMPT

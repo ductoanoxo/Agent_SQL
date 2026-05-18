@@ -9,8 +9,6 @@ import httpx
 from core.config import get_settings
 from core.history import history_manager
 from core.kafka_producer import request
-from core.connection_store import connection_store
-from core.encryption import decrypt_value
 from domain.models import GatewayResult
 
 logger = logging.getLogger(__name__)
@@ -21,26 +19,31 @@ class GatewayService:
     """Orchestrates calls between NL2SQL and Query services."""
 
     async def _get_connection_params(self, connection_id: Optional[str], user_id: str) -> Optional[dict]:
-        """Fetch and decrypt connection parameters if connection_id is provided."""
+        """Fetch connection parameters from import-service (source of truth for active connections)."""
         if not connection_id:
             return None
-        
-        conn_info = connection_store.get_connection(connection_id, user_id)
-        if not conn_info:
-            logger.warning(f"Connection {connection_id} not found for user {user_id}")
-            return None
-            
         try:
-            # Decrypt password
-            password = decrypt_value(conn_info["password_enc"])
-            return {
-                "host": conn_info["host"],
-                "port": conn_info["port"],
-                "database_name": conn_info["database_name"],
-                "username": conn_info["username"],
-                "password": password,
-                "db_type": conn_info.get("db_type", "postgresql")
-            }
+            async with httpx.AsyncClient(timeout=5.0) as client:
+                resp = await client.get(
+                    f"{settings.IMPORT_SERVICE_URL}/connections/{connection_id}",
+                    headers={"X-User-ID": user_id},
+                )
+                if resp.status_code != 200:
+                    logger.warning(f"Connection {connection_id} not found in import-service")
+                    return None
+                data = resp.json()
+                conn = data.get("connection") if isinstance(data, dict) else None
+                if not conn:
+                    return None
+                return {
+                    "host": conn.get("host"),
+                    "port": conn.get("port"),
+                    "database_name": conn.get("database_name", ""),
+                    "username": conn.get("username"),
+                    "db_type": conn.get("db_type", "postgresql"),
+                    "connection_string": conn.get("connection_string"),
+                    "mdl_manifest": data.get("mdl_manifest"),
+                }
         except Exception as e:
             logger.error(f"Failed to resolve connection {connection_id}: {e}")
             return None

@@ -10,6 +10,7 @@ WORKDIR /app
 # Install dependencies based on the preferred package manager
 COPY package.json package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm \
+    npm config set registry https://registry.npmmirror.com && \
     npm ci
 
 
@@ -42,13 +43,10 @@ ENV NODE_ENV=production
 RUN addgroup --system --gid 1001 nodejs && \
     adduser --system --uid 1001 nextjs
 
-# Copy only necessary files for production execution
-# Next.js standalone output is preferred for smallest image size,
-# but following the user's specific "Copy only: .next, public, package.json" requirement.
+# Copy standalone build and assets
 COPY --from=builder /app/public ./public
-COPY --from=builder /app/.next ./.next
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/package.json ./package.json
+COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
+COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 
 # Set permissions to non-root user
 RUN chown -R nextjs:nodejs /app
@@ -68,8 +66,8 @@ ENV HOSTNAME="0.0.0.0"
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
     CMD wget --no-verbose --tries=1 --spider http://localhost:3000 || exit 1
 
-# Launch the application
-CMD ["npm", "run", "start"]
+# Launch the standalone server
+CMD ["node", "server.js"]
 
 # ==========================================
 # STAGE 4: Development

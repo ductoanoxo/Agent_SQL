@@ -3,8 +3,9 @@
 import json
 import logging
 from core.llm_client import create_llm_client, BaseLLMClient
-from core.prompts import SQL_EXPLAIN_PROMPT
+from core.prompts import SQL_EXPLAIN_PROMPT, DATABASE_SCHEMA, MONGO_VALIDATOR_AGENT_PROMPT
 from core.schema_cache import get_schema
+from core.config import get_settings
 from services.agents.architect_agent import ArchitectAgent
 from services.agents.sql_generator_agent import SQLGeneratorAgent
 from services.agents.validator_agent import ValidatorAgent
@@ -54,10 +55,20 @@ class NL2SQLService:
         except Exception as e:
             logger.warning(f"Failed to fetch dynamic schema for {db_type}: {e}")
             
-        # Fallback logic
+        # Fallback: use MDL manifest from the stored connection if available
+        mdl_manifest = connection_params.get("mdl_manifest")
+        if mdl_manifest:
+            import json as _json
+            try:
+                schema_str = _json.dumps(mdl_manifest, indent=2) if isinstance(mdl_manifest, dict) else str(mdl_manifest)
+                logger.info(f"Using stored MDL manifest as schema for {db_type}")
+                return schema_str
+            except Exception:
+                pass
+
         if db_type == "mongodb":
             return "## Database Schema (MongoDB)\n\n(Dynamic schema discovery failed. Please ensure your connection is correct.)"
-        
+
         return DATABASE_SCHEMA
 
     def generate_sql(self, user_query: str, connection_params: dict | None = None) -> PipelineResult:
@@ -69,16 +80,18 @@ class NL2SQLService:
         # Determine DB Type and Prompts
         db_type = connection_params.get("db_type") if connection_params else "postgresql"
         is_mongo = db_type == "mongodb"
-        schema = self._get_dynamic_schema(connection_params)
 
         try:
-            schema = get_schema()
-            if not schema.strip():
-                return PipelineResult(
-                    success=False,
-                    error="No active dataset schema found. Please import or select a data source before asking a question.",
-                    intermediate_steps=steps,
-                )
+            if connection_params:
+                schema = self._get_dynamic_schema(connection_params)
+            else:
+                schema = get_schema()
+                if not schema.strip():
+                    return PipelineResult(
+                        success=False,
+                        error="No active dataset schema found. Please import or select a data source before asking a question.",
+                        intermediate_steps=steps,
+                    )
             # ── Agent 1: Architect ──
             logger.info("── Step 1: Architect Agent ──")
             architect_output = self._architect.run(user_query, schema=schema)

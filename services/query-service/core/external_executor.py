@@ -41,14 +41,19 @@ def _exec_postgres(row: dict, sql: str, max_rows: int) -> dict[str, Any]:
     import psycopg2
     import psycopg2.extras
 
-    dsn = (
-        f"host={row.get('host', 'localhost')} "
-        f"port={row.get('port', 5432)} "
-        f"dbname={row.get('database_name', '')} "
-        f"user={row.get('username', '')} "
-        f"password={row.get('password', '')}"
-    )
-    conn = psycopg2.connect(dsn)
+    cs = row.get("connection_string")
+    if cs:
+        from core.utils import normalize_uri
+        conn = psycopg2.connect(normalize_uri(cs))
+    else:
+        dsn = (
+            f"host={row.get('host', 'localhost')} "
+            f"port={row.get('port', 5432)} "
+            f"dbname={row.get('database_name', '')} "
+            f"user={row.get('username', '')} "
+            f"password={row.get('password', '')}"
+        )
+        conn = psycopg2.connect(dsn)
     try:
         conn.set_session(readonly=True)
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
@@ -110,7 +115,7 @@ def _exec_duckdb(row: dict, sql: str, max_rows: int) -> dict[str, Any]:
     import duckdb
 
     db_path = row.get("database_name", "") or ":memory:"
-    conn = duckdb.connect(db_path, read_only=False)
+    conn = duckdb.connect(db_path, read_only=True)
     try:
         rel = conn.execute(sql)
         rows = rel.fetchmany(max_rows + 1)

@@ -24,9 +24,14 @@ class DatabaseManager:
         try:
             if params:
                 # Use dynamic params
-                # Build DSN from dict
-                dsn = f"host={params['host']} port={params.get('port', 5432)} dbname={params['database_name']} user={params['username']} password={params['password']}"
-                conn = psycopg2.connect(dsn)
+                if params.get("connection_string"):
+                    from core.utils import normalize_uri
+                    normalized = normalize_uri(params["connection_string"])
+                    conn = psycopg2.connect(normalized, connect_timeout=5)
+                else:
+                    # Build DSN from dict
+                    dsn = f"host={params['host']} port={params.get('port', 5432)} dbname={params['database_name']} user={params['username']} password={params['password']}"
+                    conn = psycopg2.connect(dsn)
             else:
                 # Use default Supabase connection
                 conn = psycopg2.connect(self._settings.database_url)
@@ -260,21 +265,35 @@ class DatabaseManager:
         import pymongo
         import urllib.parse
         
-        enc_user = urllib.parse.quote_plus(connection_params["username"])
-        enc_pass = urllib.parse.quote_plus(connection_params["password"])
-        
-        is_srv = "mongodb.net" in connection_params['host']
-        protocol = "mongodb+srv" if is_srv else "mongodb"
-        uri = f"{protocol}://{enc_user}:{enc_pass}@{connection_params['host']}"
-        if not is_srv and connection_params.get('port'):
-            uri += f":{connection_params['port']}"
+        # If connection_string is provided, use it directly
+        uri = connection_params.get("connection_string")
+        if uri:
+            pass
+        else:
+            enc_user = urllib.parse.quote_plus(connection_params.get("username", ""))
+            enc_pass = urllib.parse.quote_plus(connection_params.get("password", ""))
+            
+            is_srv = "mongodb.net" in connection_params.get('host', '')
+            protocol = "mongodb+srv" if is_srv else "mongodb"
+            uri = f"{protocol}://{enc_user}:{enc_pass}@{connection_params.get('host', 'localhost')}"
+            if not is_srv and connection_params.get('port'):
+                uri += f":{connection_params['port']}"
             
         db_name = connection_params.get('database_name')
-        if db_name and db_name != 'default':
-            uri += f"/{db_name}"
-        else:
-            db_name = 'test' # Default database for MongoDB
-            uri += "/test"
+        if not db_name or db_name == 'default':
+            if connection_params.get("connection_string"):
+                from urllib.parse import urlparse
+                parsed = urlparse(connection_params["connection_string"])
+                db_name = parsed.path.lstrip("/").split("?")[0]
+            if not db_name or db_name == 'default':
+                db_name = 'test' # Default database for MongoDB
+
+        if connection_params.get("connection_string") and not db_name:
+            db_name = 'test'
+            
+        if not uri.startswith("mongodb://") and not uri.startswith("mongodb+srv://"):
+            # Ensure protocol is present
+            uri = "mongodb://" + uri
             
         # For Atlas, authSource=admin is common, but the actual data is in db_name
         uri += "?retryWrites=true&w=majority&authSource=admin"
@@ -355,21 +374,30 @@ class DatabaseManager:
             raise ValueError(f"Invalid MQL format. Expected JSON. Error: {e}")
             
         # 2. Build URI
-        enc_user = urllib.parse.quote_plus(connection_params["username"])
-        enc_pass = urllib.parse.quote_plus(connection_params["password"])
-        
-        is_srv = "mongodb.net" in connection_params['host']
-        protocol = "mongodb+srv" if is_srv else "mongodb"
-        uri = f"{protocol}://{enc_user}:{enc_pass}@{connection_params['host']}"
-        if not is_srv and connection_params.get('port'):
-            uri += f":{connection_params['port']}"
+        uri = connection_params.get("connection_string")
+        if uri:
+            pass
+        else:
+            enc_user = urllib.parse.quote_plus(connection_params.get("username", ""))
+            enc_pass = urllib.parse.quote_plus(connection_params.get("password", ""))
+            
+            is_srv = "mongodb.net" in connection_params.get('host', '')
+            protocol = "mongodb+srv" if is_srv else "mongodb"
+            uri = f"{protocol}://{enc_user}:{enc_pass}@{connection_params.get('host', 'localhost')}"
+            if not is_srv and connection_params.get('port'):
+                uri += f":{connection_params['port']}"
             
         db_name = connection_params.get('database_name')
-        if db_name and db_name != 'default':
-            uri += f"/{db_name}"
-        else:
-            db_name = 'test'
-            uri += "/test"
+        if not db_name or db_name == 'default':
+            if connection_params.get("connection_string"):
+                from urllib.parse import urlparse
+                parsed = urlparse(connection_params["connection_string"])
+                db_name = parsed.path.lstrip("/").split("?")[0]
+            if not db_name or db_name == 'default':
+                db_name = 'test'
+            
+        if not uri.startswith("mongodb://") and not uri.startswith("mongodb+srv://"):
+            uri = "mongodb://" + uri
             
         uri += "?retryWrites=true&w=majority&authSource=admin"
 

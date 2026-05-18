@@ -55,6 +55,87 @@ class MySQLAdapter(BaseAdapter):
             columns = [desc[0] for desc in cur.description] if cur.description else []
             return {"columns": columns, "rows": list(rows)}
 
+    def generate_mdl(self) -> Dict[str, Any]:
+        """Generate a WrenAI MDL Manifest from the MySQL schema."""
+        self._connect()
+        models = []
+        relationships = []
+        
+        with self._conn.cursor() as cur:
+            # 1. Fetch tables
+            cur.execute("SHOW TABLES")
+            tables = [list(r.values())[0] for r in cur.fetchall()]
+            
+            # 2. Fetch primary keys
+            db_name = self._params.get("db")
+            cur.execute(f"""
+                SELECT TABLE_NAME, COLUMN_NAME
+                FROM information_schema.KEY_COLUMN_USAGE
+                WHERE TABLE_SCHEMA = '{db_name}' AND CONSTRAINT_NAME = 'PRIMARY'
+            """)
+            pks = {}
+            for row in cur.fetchall():
+                pks[row['TABLE_NAME']] = row['COLUMN_NAME']
+
+            # 3. Build models
+            for table in tables:
+                cols = self._get_columns(table)
+                model_cols = []
+                for c in cols:
+                    model_cols.append({
+                        "name": c.name,
+                        "type": c.type,
+                        "is_calculated": False
+                    })
+                models.append({
+                    "name": table,
+                    "table_reference": table,
+                    "columns": model_cols,
+                    "primary_key": pks.get(table)
+                })
+                
+            # 4. Fetch foreign keys for relationships
+            cur.execute(f"""
+                SELECT
+                    TABLE_NAME, 
+                    COLUMN_NAME, 
+                    REFERENCED_TABLE_NAME,
+                    REFERENCED_COLUMN_NAME 
+                FROM 
+                    information_schema.KEY_COLUMN_USAGE
+                WHERE REFERENCED_TABLE_SCHEMA = '{db_name}'
+            """)
+            fks = cur.fetchall()
+            
+            for fk in fks:
+                source_table = fk['TABLE_NAME']
+                source_col = fk['COLUMN_NAME']
+                target_table = fk['REFERENCED_TABLE_NAME']
+                target_col = fk['REFERENCED_COLUMN_NAME']
+                
+                rel_name = f"{source_table}_{target_table}"
+                relationships.append({
+                    "name": rel_name,
+                    "models": [source_table, target_table],
+                    "join_type": "many_to_one",
+                    "condition": f"{source_table}.{source_col} = {target_table}.{target_col}"
+                })
+                
+                for m in models:
+                    if m["name"] == source_table:
+                        for c in m["columns"]:
+                            if c["name"] == source_col:
+                                c["relationship"] = rel_name
+
+        manifest = {
+            "catalog": "my_catalog",
+            "schema": db_name,
+            "data_source": "MYSQL",
+            "models": models,
+            "relationships": relationships
+        }
+        return manifest
+
     def close(self):
         if self._conn:
             try:

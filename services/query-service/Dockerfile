@@ -1,20 +1,21 @@
 # ==========================================
 # STAGE 1: Builder
 # ==========================================
-FROM python:3.10-slim AS builder
+FROM python:3.11-slim AS builder
 
 # Set build-time environment variables
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_DISABLE_PIP_VERSION_CHECK=1
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/
 
 WORKDIR /build
 
-# Optimize: Use Singapore mirrors for faster downloads in SEA (handles both old and new Debian formats)
-RUN sed -i 's/deb.debian.org/mirrors.linode.com/g' /etc/apt/sources.list 2>/dev/null || \
-    sed -i 's/deb.debian.org/mirrors.linode.com/g' /etc/apt/sources.list.d/debian.sources 2>/dev/null || true && \
-    sed -i 's/security.debian.org/mirrors.linode.com/g' /etc/apt/sources.list 2>/dev/null || \
-    sed -i 's/security.debian.org/mirrors.linode.com/g' /etc/apt/sources.list.d/debian.sources 2>/dev/null || true
+# Optimize: Use Aliyun mirrors for faster downloads in SEA (handles both old and new Debian formats)
+RUN sed -i 's/deb.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list 2>/dev/null || \
+    sed -i 's/deb.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list.d/debian.sources 2>/dev/null || true && \
+    sed -i 's/security.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list 2>/dev/null || \
+    sed -i 's/security.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list.d/debian.sources 2>/dev/null || true
 
 # Install system dependencies needed for building (e.g., compilers for psycopg2)
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
@@ -30,24 +31,24 @@ ENV PATH="/opt/venv/bin:$PATH"
 # Install dependencies
 COPY requirements.txt .
 RUN --mount=type=cache,target=/root/.cache/pip \
-    pip install -r requirements.txt
+    pip install --default-timeout=100 -r requirements.txt
 
 
 # ==========================================
 # STAGE 2: Runner
 # ==========================================
-FROM python:3.10-slim AS runner
+FROM python:3.11-slim AS runner
 
 # Set production environment variables
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/opt/venv/bin:$PATH"
 
-# Optimize: Use Singapore mirrors for runner stage as well
-RUN sed -i 's/deb.debian.org/mirrors.linode.com/g' /etc/apt/sources.list 2>/dev/null || \
-    sed -i 's/deb.debian.org/mirrors.linode.com/g' /etc/apt/sources.list.d/debian.sources 2>/dev/null || true && \
-    sed -i 's/security.debian.org/mirrors.linode.com/g' /etc/apt/sources.list 2>/dev/null || \
-    sed -i 's/security.debian.org/mirrors.linode.com/g' /etc/apt/sources.list.d/debian.sources 2>/dev/null || true
+# Optimize: Use Aliyun mirrors for runner stage as well
+RUN sed -i 's/deb.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list 2>/dev/null || \
+    sed -i 's/deb.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list.d/debian.sources 2>/dev/null || true && \
+    sed -i 's/security.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list 2>/dev/null || \
+    sed -i 's/security.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list.d/debian.sources 2>/dev/null || true
 
 # Install runtime dependencies (e.g., libpq for psycopg2)
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
@@ -93,16 +94,16 @@ CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
 # ==========================================
 # STAGE 3: Development
 # ==========================================
-FROM python:3.10-slim AS dev
+FROM python:3.11-slim AS dev
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/opt/venv/bin:$PATH"
 
-RUN sed -i 's/deb.debian.org/mirrors.linode.com/g' /etc/apt/sources.list 2>/dev/null || \
-    sed -i 's/deb.debian.org/mirrors.linode.com/g' /etc/apt/sources.list.d/debian.sources 2>/dev/null || true && \
-    sed -i 's/security.debian.org/mirrors.linode.com/g' /etc/apt/sources.list 2>/dev/null || \
-    sed -i 's/security.debian.org/mirrors.linode.com/g' /etc/apt/sources.list.d/debian.sources 2>/dev/null || true
+RUN sed -i 's/deb.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list 2>/dev/null || \
+    sed -i 's/deb.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list.d/debian.sources 2>/dev/null || true && \
+    sed -i 's/security.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list 2>/dev/null || \
+    sed -i 's/security.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list.d/debian.sources 2>/dev/null || true
 
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \

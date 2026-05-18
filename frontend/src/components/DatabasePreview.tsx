@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Database, Table, Key, Hash, Type, LayoutGrid, Network } from 'lucide-react';
+import { Database, Table, Key, Hash, Type, LayoutGrid, Network, Link as LucideLink } from 'lucide-react';
 import { getConnectionSchema, TableSchema, previewTableData } from '@/lib/api';
 import MermaidERD from './MermaidERD';
 import DataTable from './DataTable';
@@ -108,6 +108,8 @@ export default function DatabasePreview({ onClose, activeConnectionName, inline 
     const fetchSchema = async () => {
       setLoading(true);
       setError('');
+      setSchemas([]);
+      setDbType(null);
       try {
         const data = await getConnectionSchema();
         if (data.success && data.raw_schema) {
@@ -125,7 +127,7 @@ export default function DatabasePreview({ onClose, activeConnectionName, inline 
       }
     };
     fetchSchema();
-  }, []);
+  }, [activeConnectionName]);
 
   const activeTableSchema = activeDataTable
     ? schemas.find((schema) => schema.name === activeDataTable)
@@ -207,48 +209,46 @@ export default function DatabasePreview({ onClose, activeConnectionName, inline 
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '20px' }}>
           {schemas.map((table) => (
-            <div key={table.name} style={{
+            <div key={table.name} className="hover-lift" style={{
               background: 'var(--bg-secondary)',
-              borderRadius: '12px',
+              borderRadius: 'var(--radius-lg)',
               border: '1px solid var(--border-primary)',
               overflow: 'hidden',
               display: 'flex',
               flexDirection: 'column',
-              maxHeight: '350px',
-              boxShadow: 'var(--shadow-sm)'
+              maxHeight: '380px',
+              boxShadow: 'var(--shadow-sm)',
+              transition: 'all 0.2s ease'
             }}>
               {/* Table Header */}
               <div style={{
                 background: 'var(--bg-tertiary)',
-                padding: '10px 14px',
+                padding: '12px 16px',
                 borderBottom: '1px solid var(--border-primary)',
                 display: 'flex',
                 flexDirection: 'column',
-                gap: '6px',
+                gap: '4px',
                 flexShrink: 0
               }}>
                 {/* Row 1: icon + name + preview button */}
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--text-primary)', fontWeight: 600, fontSize: '13px', minWidth: 0 }}>
-                    <Table size={14} color="var(--accent-primary)" style={{ flexShrink: 0 }} />
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-primary)', fontWeight: 700, fontSize: '14px', minWidth: 0 }}>
+                    <div style={{ padding: '6px', borderRadius: '8px', background: 'rgba(37, 99, 235, 0.1)', display: 'flex' }}>
+                      <Table size={14} color="var(--accent-primary)" />
+                    </div>
                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {table.name}
                     </span>
                   </div>
                   <button 
                     onClick={() => loadTableData(table.name)}
+                    className="query-submit"
                     title="Preview table data"
                     style={{ 
-                      background: 'var(--accent-primary)', 
-                      border: 'none', 
-                      padding: '3px 8px', 
-                      borderRadius: '4px', 
-                      fontSize: '11px', 
-                      cursor: 'pointer', 
-                      color: '#fff', 
-                      fontWeight: 600,
-                      whiteSpace: 'nowrap',
-                      flexShrink: 0
+                      height: '28px',
+                      padding: '0 12px',
+                      fontSize: '11px',
+                      borderRadius: '8px'
                     }}
                   >
                     Preview
@@ -256,40 +256,48 @@ export default function DatabasePreview({ onClose, activeConnectionName, inline 
                 </div>
                 {/* Row 2: row count badge */}
                 {table.estimated_rows !== undefined && table.estimated_rows !== null && (
-                  <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                    ~{table.estimated_rows.toLocaleString()} rows · {table.columns.length} cols
+                  <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginLeft: '34px', fontWeight: 500 }}>
+                    ~{table.estimated_rows.toLocaleString()} rows · {table.columns.length} columns
                   </div>
                 )}
               </div>
               
               {/* Columns */}
-              <div style={{ padding: '8px 0', overflowY: 'auto', flex: 1 }}>
+              <div style={{ padding: '8px 0', overflowY: 'auto', flex: 1 }} className="scrollbar-slim">
                 {table.columns.map((col) => (
                   <div key={col.name} style={{
                     display: 'flex',
                     justifyContent: 'space-between',
-                    padding: '6px 16px',
+                    padding: '8px 16px',
                     fontSize: '13px',
-                    borderBottom: '1px solid var(--border-primary)'
+                    borderBottom: '1px solid rgba(0,0,0,0.03)'
                   }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-secondary)' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: 'var(--text-secondary)' }}>
                       {(col.name.toLowerCase() === 'id' || col.name.toLowerCase() === '_id') ? (
-                        <Key size={13} color="var(--accent-warning)" />
+                        <Key size={12} color="var(--accent-warning)" />
                       ) : col.name.toLowerCase().endsWith('_id') ? (
-                        <Key size={13} color="var(--text-muted)" />
+                        <LucideLink size={12} color="var(--accent-primary)" style={{ opacity: 0.7 }} />
                       ) : col.type.toLowerCase().includes('char') || col.type.toLowerCase().includes('text') ? (
-                        <Type size={13} color="var(--text-muted)" />
+                        <Type size={12} color="var(--text-muted)" />
                       ) : (
-                        <Hash size={13} color="var(--text-muted)" />
+                        <Hash size={12} color="var(--text-muted)" />
                       )}
                       <span style={{
-                        fontWeight: (col.name.toLowerCase() === 'id' || col.name.toLowerCase() === '_id') ? 600 : 400,
+                        fontWeight: (col.name.toLowerCase() === 'id' || col.name.toLowerCase() === '_id') ? 600 : 500,
                         color: (col.name.toLowerCase() === 'id' || col.name.toLowerCase() === '_id') ? 'var(--text-primary)' : 'var(--text-secondary)'
                       }}>
                         {col.name}
                       </span>
                     </div>
-                    <div style={{ color: 'var(--accent-secondary)', fontFamily: 'monospace', fontSize: '11.5px', opacity: 0.9 }}>
+                    <div style={{ 
+                      color: 'var(--accent-secondary)', 
+                      fontFamily: 'JetBrains Mono, monospace', 
+                      fontSize: '10.5px', 
+                      background: 'rgba(79, 70, 229, 0.05)',
+                      padding: '2px 6px',
+                      borderRadius: '4px',
+                      border: '1px solid rgba(79, 70, 229, 0.1)'
+                    }}>
                       {col.type}
                     </div>
                   </div>

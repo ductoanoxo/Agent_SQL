@@ -79,11 +79,15 @@ def validate_sql(sql: str) -> ValidationResult:
             error_message="Empty SQL query provided."
         )
 
-    # Normalize the SQL: remove comments and leading/trailing whitespace
-    # Strip single line comments
-    normalized = re.sub(r'--.*$', '', sql, flags=re.MULTILINE)
-    # Strip block comments
-    normalized = re.sub(r'/\*.*?\*/', '', normalized, flags=re.DOTALL)
+    # Reject SQL comments before any normalization — they are an injection vector
+    if re.search(r'--', sql) or re.search(r'/\*', sql):
+        return ValidationResult(
+            is_valid=False,
+            error_message="SQL comments are not allowed for security reasons."
+        )
+
+    # Normalize the SQL: remove leading/trailing whitespace
+    normalized = sql
     normalized = normalized.strip()
 
     # Remove trailing semicolons for cleaner processing

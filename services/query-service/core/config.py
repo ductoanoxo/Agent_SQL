@@ -26,6 +26,10 @@ class Settings(BaseSettings):
 
     IMPORT_SERVICE_URL: str = "http://localhost:8003"
 
+    SUPABASE_URL: str = ""
+    SUPABASE_SERVICE_ROLE_KEY: str = ""
+    SUPABASE_BUCKET: str = "databridge"
+
     @property
     def database_url(self) -> str:
         return (

@@ -4,7 +4,7 @@ import asyncio
 import json
 import logging
 from aiokafka import AIOKafkaProducer
-from core.kafka_consumer import register_pending
+from core.kafka_consumer import register_pending, unregister_pending
 
 logger = logging.getLogger(__name__)
 
@@ -57,4 +57,5 @@ async def request(topic: str, payload: dict, timeout: float = 60.0) -> dict:
     try:
         return await asyncio.wait_for(future, timeout=timeout)
     except asyncio.TimeoutError:
+        unregister_pending(correlation_id)
         raise TimeoutError(f"No response from {topic} within {timeout}s")

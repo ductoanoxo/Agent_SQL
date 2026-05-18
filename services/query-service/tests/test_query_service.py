@@ -86,10 +86,10 @@ def test_api_health():
     assert data["service"] == "query-service"
 
 
-class FakePsycopgError(psycopg2.Error):
-    def __init__(self, pgcode: str | None):
-        super().__init__("database error")
-        self.pgcode = pgcode
+def _pg_error_with_code(pgcode_value: str) -> psycopg2.Error:
+    """Create a psycopg2.Error subclass with a Python-level pgcode property override."""
+    FakeError = type("FakeError", (psycopg2.Error,), {"pgcode": property(lambda self: pgcode_value)})
+    return FakeError("database error")
 
 
 def test_map_query_error_default_message():
@@ -98,10 +98,10 @@ def test_map_query_error_default_message():
 
 
 def test_map_query_error_sqlstate_message():
-    message = map_query_error(FakePsycopgError("42601"))
+    message = map_query_error(_pg_error_with_code("42601"))
     assert "syntax" in message.lower()
 
 
 def test_map_query_error_unknown_sqlstate():
-    message = map_query_error(FakePsycopgError("99999"))
+    message = map_query_error(_pg_error_with_code("99999"))
     assert "verify your sql" in message.lower()

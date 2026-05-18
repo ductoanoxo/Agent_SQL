@@ -8,6 +8,7 @@ from schemas.query_schemas import QueryExecuteRequest, QueryExecuteResponse, Hea
 from services.query_service import query_service
 from core.active_connection import get_active_connection
 from core.config import get_settings
+from core.database import db_manager
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -34,7 +35,7 @@ async def get_schema(request: SchemaRequest):
 
 @router.post("/execute", response_model=QueryExecuteResponse)
 async def execute_query(request: QueryExecuteRequest):
-    result = query_service.execute(request.sql_query)
+    result = query_service.execute(request.sql_query, request.connection_params)
     return QueryExecuteResponse(
         success=result.success,
         columns=result.columns,
@@ -62,15 +63,14 @@ async def get_schema():
             schema = await asyncio.to_thread(query_service.db.get_tables_schema, table_names)
             return {"schema": schema}
         elif db_type in {"postgresql", "mysql", "sqlite", "duckdb"}:
-            # External DB: fetch schema from import-service (existing behavior)
-            try:
-                async with httpx.AsyncClient(timeout=15.0) as client:
-                    resp = await client.get(f"{get_settings().IMPORT_SERVICE_URL}/connections/schema")
-                    if resp.status_code == 200:
-                        data = resp.json()
-                        return {"schema": data.get("schema", "")}
-            except Exception as e:
-                logger.warning(f"Failed to fetch schema from import-service: {e}")
+            # Semantic Engine: return MDL Manifest directly from DB record
+            import json
+            mdl_manifest = active.get("mdl_manifest")
+            if mdl_manifest:
+                schema_json = json.dumps(mdl_manifest, indent=2) if isinstance(mdl_manifest, dict) else str(mdl_manifest)
+                return {"schema": schema_json}
+            else:
+                return {"schema": "No MDL Manifest found. Please reconnect data source."}
         return {"schema": ""}
     return {"schema": ""}
 

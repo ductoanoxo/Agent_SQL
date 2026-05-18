@@ -170,6 +170,21 @@ async def proxy_test_connection_by_id(conn_id: str, user_id: str = Depends(get_u
     return await _proxy_post(_conn_url(f"{conn_id}/test"), user_id=user_id)
 
 
+@router.post("/connections/{conn_id}/members")
+async def proxy_add_member(conn_id: str, request: Request, user_id: str = Depends(get_user_id)):
+    return await _proxy_post(_conn_url(f"{conn_id}/members"), await request.json(), user_id)
+
+
+@router.get("/connections/{conn_id}/members")
+async def proxy_get_members(conn_id: str, user_id: str = Depends(get_user_id)):
+    return await _proxy_get(_conn_url(f"{conn_id}/members"), user_id)
+
+
+@router.delete("/connections/{conn_id}/members/{email}")
+async def proxy_remove_member(conn_id: str, email: str, user_id: str = Depends(get_user_id)):
+    return await _proxy_delete(_conn_url(f"{conn_id}/members/{email}"), user_id)
+
+
 @router.get("/debug/whoami")
 async def whoami(user_id: str = Depends(get_user_id)):
     """Temporary debug endpoint — returns the user_id extracted from the JWT token."""
