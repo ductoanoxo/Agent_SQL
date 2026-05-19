@@ -1,0 +1,112 @@
+============================= test session starts ==============================
+platform linux -- Python 3.14.4, pytest-9.0.3, pluggy-1.6.0 -- /usr/bin/python3
+cachedir: .pytest_cache
+rootdir: /home/traductoan/Agent_SQL
+plugins: anyio-4.13.0, typeguard-4.4.4
+collecting ... collected 23 items
+
+tests/integration/test_dynamic_api.py::test_api_dynamic[TC-01] PASSED    [  4%]
+tests/integration/test_dynamic_api.py::test_api_dynamic[TC-02] PASSED    [  8%]
+tests/integration/test_dynamic_api.py::test_api_dynamic[TC-03] PASSED    [ 13%]
+tests/integration/test_dynamic_api.py::test_api_dynamic[TC-04] PASSED    [ 17%]
+tests/integration/test_dynamic_api.py::test_api_dynamic[TC-05] PASSED    [ 21%]
+tests/integration/test_dynamic_api.py::test_api_dynamic[TC-06] PASSED    [ 26%]
+tests/integration/test_dynamic_api.py::test_api_dynamic[TC-07] PASSED    [ 30%]
+tests/integration/test_dynamic_api.py::test_api_dynamic[TC-08] PASSED    [ 34%]
+tests/integration/test_dynamic_api.py::test_api_dynamic[TC-09] PASSED    [ 39%]
+tests/integration/test_dynamic_api.py::test_api_dynamic[TC-10] FAILED    [ 43%]
+tests/integration/test_dynamic_api.py::test_api_dynamic[TC-11] PASSED    [ 47%]
+tests/integration/test_dynamic_api.py::test_api_dynamic[TC-12] PASSED    [ 52%]
+tests/integration/test_dynamic_api.py::test_api_dynamic[TC-13] PASSED    [ 56%]
+tests/integration/test_dynamic_api.py::test_api_dynamic[TC-14] PASSED    [ 60%]
+tests/integration/test_dynamic_api.py::test_api_dynamic[TC-15] PASSED    [ 65%]
+tests/integration/test_dynamic_api.py::test_api_dynamic[TC-16] PASSED    [ 69%]
+tests/integration/test_dynamic_api.py::test_api_dynamic[TC-17] PASSED    [ 73%]
+tests/integration/test_dynamic_api.py::test_api_dynamic[TC-18] PASSED    [ 78%]
+tests/integration/test_dynamic_api.py::test_api_dynamic[TC-19] PASSED    [ 82%]
+tests/integration/test_dynamic_api.py::test_api_dynamic[TC-20] FAILED    [ 86%]
+tests/integration/test_dynamic_api.py::test_api_dynamic[TC-21] PASSED    [ 91%]
+tests/integration/test_dynamic_api.py::test_api_dynamic[TC-22] PASSED    [ 95%]
+tests/integration/test_dynamic_api.py::test_api_dynamic[TC-23] PASSED    [100%]
+
+=================================== FAILURES ===================================
+___________________________ test_api_dynamic[TC-10] ____________________________
+
+tc = {'check_keywords': [], 'description': 'JOIN: Sản phẩm nào chưa có đơn hàng nào?', 'expect_success': True, 'expected_status': 200, ...}
+
+    @pytest.mark.parametrize("tc", test_cases, ids=[tc["tc_id"] for tc in test_cases])
+    def test_api_dynamic(tc):
+        """Dynamically test NL2SQL API Gateway with parameterized test cases."""
+        tc_id = tc["tc_id"]
+        description = tc["description"]
+        payload = tc["input"]
+        expected_status = tc["expected_status"]
+        expect_success = tc.get("expect_success", True)
+        check_keywords = tc.get("check_keywords", [])
+    
+        print(f"\nRunning {tc_id}: {description}")
+    
+        with httpx.Client(timeout=120.0) as client:
+            # Handle empty/unstructured question payload simulation if question is empty string
+            # to match test_pipeline.py handling
+            if payload.get("question") == "":
+                response = client.post(f"{API_BASE}/ask", json={}, headers=HEADERS)
+            else:
+                response = client.post(f"{API_BASE}/ask", json=payload, headers=HEADERS)
+    
+        # Assert HTTP Status Code
+        assert response.status_code == expected_status, f"Expected status {expected_status}, got {response.status_code}"
+    
+        data = response.json()
+        success = data.get("success", False)
+        error = data.get("error")
+        sql = data.get("sql_query", "") or ""
+    
+        # Assert Success state
+        if expect_success:
+>           assert success, f"Expected success but query failed with error: {error}"
+E           AssertionError: Expected success but query failed with error: Query references table(s) outside the active dataset: orders
+E           assert False
+
+tests/integration/test_dynamic_api.py:61: AssertionError
+----------------------------- Captured stdout call -----------------------------
+
+Running TC-10: JOIN: Sản phẩm nào chưa có đơn hàng nào?
+___________________________ test_api_dynamic[TC-20] ____________________________
+
+tc = {'check_keywords': [], 'description': 'Edge Case: Empty input', 'expect_success': False, 'expected_status': 200, ...}
+
+    @pytest.mark.parametrize("tc", test_cases, ids=[tc["tc_id"] for tc in test_cases])
+    def test_api_dynamic(tc):
+        """Dynamically test NL2SQL API Gateway with parameterized test cases."""
+        tc_id = tc["tc_id"]
+        description = tc["description"]
+        payload = tc["input"]
+        expected_status = tc["expected_status"]
+        expect_success = tc.get("expect_success", True)
+        check_keywords = tc.get("check_keywords", [])
+    
+        print(f"\nRunning {tc_id}: {description}")
+    
+        with httpx.Client(timeout=120.0) as client:
+            # Handle empty/unstructured question payload simulation if question is empty string
+            # to match test_pipeline.py handling
+            if payload.get("question") == "":
+                response = client.post(f"{API_BASE}/ask", json={}, headers=HEADERS)
+            else:
+                response = client.post(f"{API_BASE}/ask", json=payload, headers=HEADERS)
+    
+        # Assert HTTP Status Code
+>       assert response.status_code == expected_status, f"Expected status {expected_status}, got {response.status_code}"
+E       AssertionError: Expected status 200, got 422
+E       assert 422 == 200
+E        +  where 422 = <Response [422 Unprocessable Entity]>.status_code
+
+tests/integration/test_dynamic_api.py:52: AssertionError
+----------------------------- Captured stdout call -----------------------------
+
+Running TC-20: Edge Case: Empty input
+=========================== short test summary info ============================
+FAILED tests/integration/test_dynamic_api.py::test_api_dynamic[TC-10] - Asser...
+FAILED tests/integration/test_dynamic_api.py::test_api_dynamic[TC-20] - Asser...
+=================== 2 failed, 21 passed in 303.05s (0:05:03) ===================
