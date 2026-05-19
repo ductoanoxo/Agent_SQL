@@ -125,7 +125,9 @@ def get_user_email(authorization: str | None = Header(default=None)) -> str | No
             options={"verify_signature": False},
             algorithms=["RS256", "HS256"],
         )
+        logger.error(f"DEBUG JWT PAYLOAD: {payload}")
         return payload.get("email")
-    except Exception:
+    except Exception as e:
+        logger.error(f"JWT Email decode error: {e}")
         return None
 
