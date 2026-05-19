@@ -60,6 +60,12 @@ class QueryService:
 
 
         # 2. Validation
+        if active and active.get("db_type", "").lower() in {"postgresql", "supabase", "postgres"}:
+            # Fix PostgreSQL current_date() syntax error caused by wren-core translator or model raw outputs
+            sql = re.sub(r'\bcurrent_date\s*\(\s*\)', 'CURRENT_DATE', sql, flags=re.IGNORECASE)
+            # Fix MySQL-style unquoted INTERVAL syntax in PostgreSQL (e.g. INTERVAL 1 MONTH -> INTERVAL '1 MONTH')
+            sql = re.sub(r'\bINTERVAL\s+(\d+)\s+([a-zA-Z]+)\b', r"INTERVAL '\1 \2'", sql, flags=re.IGNORECASE)
+
         validation = validate_sql(sql)
         if not validation.is_valid:
             logger.warning(f"SQL validation failed: {validation.error_message}")

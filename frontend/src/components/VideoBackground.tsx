@@ -12,30 +12,38 @@ declare global {
       NET?: (options: Record<string, unknown>) => { destroy: () => void };
     };
     THREE?: { Group?: unknown };
+    __vantaInstance?: { destroy: () => void } | null;
   }
 }
 
 export default function VideoBackground() {
   const containerRef = useRef<HTMLDivElement>(null);
-  const vantaRef = useRef<{ destroy: () => void } | null>(null);
   const [threeReady, setThreeReady] = useState(false);
   const [vantaReady, setVantaReady] = useState(false);
   const [isReady, setIsReady] = useState(false);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    // If scripts already loaded from a previous render, mark as ready
     if (window.THREE?.Group) setThreeReady(true);
     if (window.VANTA?.NET) setVantaReady(true);
+    // If a vanta instance already exists globally, the background is already live
+    if (window.__vantaInstance) setIsReady(true);
   }, []);
 
   useEffect(() => {
     if (!threeReady || !vantaReady) return;
     if (!containerRef.current || !window.VANTA?.NET) return;
     if (!window.THREE?.Group) return;
-    if (vantaRef.current) return;
+
+    // Destroy stale instance if the target element changed
+    if (window.__vantaInstance) {
+      try { window.__vantaInstance.destroy(); } catch { /* ignore */ }
+      window.__vantaInstance = null;
+    }
 
     try {
-      vantaRef.current = window.VANTA.NET({
+      window.__vantaInstance = window.VANTA.NET({
         el: containerRef.current,
         mouseControls: true,
         touchControls: true,
@@ -50,28 +58,23 @@ export default function VideoBackground() {
         maxDistance: 24.0,
         spacing: 18.0,
       });
+      setIsReady(true);
     } catch {
       return;
     }
 
-    setIsReady(true);
-
-    return () => {
-      if (vantaRef.current) {
-        vantaRef.current.destroy();
-        vantaRef.current = null;
-      }
-      setIsReady(false);
-    };
+    // No cleanup on unmount — keep the instance alive globally for smooth navigation
   }, [threeReady, vantaReady]);
 
   return (
     <div className="hero-video-container">
-      <Script
-        src={VANTA_THREE_URL}
-        strategy="afterInteractive"
-        onLoad={() => setThreeReady(Boolean(window.THREE?.Group))}
-      />
+      {!threeReady && (
+        <Script
+          src={VANTA_THREE_URL}
+          strategy="afterInteractive"
+          onLoad={() => setThreeReady(Boolean(window.THREE?.Group))}
+        />
+      )}
       {threeReady && !vantaReady && (
         <Script
           src={VANTA_NET_URL}

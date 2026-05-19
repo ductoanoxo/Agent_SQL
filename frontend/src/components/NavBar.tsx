@@ -4,7 +4,9 @@ import React, { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { LogOut, User } from 'lucide-react';
+import { LogOut, User, Languages } from 'lucide-react';
+import Image from 'next/image';
+import { useLang } from '@/context/LanguageContext';
 
 interface NavBarProps {
   onConnectClick?: () => void;
@@ -14,14 +16,13 @@ export default function NavBar({ onConnectClick }: NavBarProps) {
   const [user, setUser] = useState<any>(null);
   const supabase = createClient();
   const router = useRouter();
+  const { lang, setLang, t } = useLang();
 
   useEffect(() => {
-    // Get initial session
     supabase.auth.getSession().then(({ data: { session } }) => {
       setUser(session?.user ?? null);
     });
 
-    // Listen for changes
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setUser(session?.user ?? null);
     });
@@ -36,30 +37,44 @@ export default function NavBar({ onConnectClick }: NavBarProps) {
     router.refresh();
   };
 
+  const toggleLang = () => setLang(lang === 'en' ? 'vi' : 'en');
+
   return (
     <nav className="hero-nav">
       <div className="hero-nav-container">
         {/* Logo */}
         <Link href="/" className="hero-logo" style={{ textDecoration: 'none' }}>
+          <Image src="/logo.png" alt="Data Bridge Logo" width={34} height={34} className="hero-logo-img" />
           Data Bridge
         </Link>
 
         {/* Menu Items */}
         <ul className="hero-menu">
-          <li><a href="#platform">Platform</a></li>
+          <li><a href="#platform">{t('nav_platform')}</a></li>
           <li>
             <a href="#features" className="hero-menu-item-with-icon">
-              Features
+              {t('nav_features')}
             </a>
           </li>
-          <li><a href="#projects">Projects</a></li>
-          <li><a href="#community">Community</a></li>
-          <li><a href="#contact">Contact</a></li>
+          <li><a href="#projects">{t('nav_projects')}</a></li>
+          <li><a href="#community">{t('nav_community')}</a></li>
+          <li><a href="#contact">{t('nav_contact')}</a></li>
         </ul>
 
         {/* Right side buttons */}
         <div className="hero-auth-buttons">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            {/* Language Toggle */}
+            <button
+              onClick={toggleLang}
+              className="lang-toggle-btn"
+              title={lang === 'en' ? 'Switch to Vietnamese' : 'Chuyển sang Tiếng Anh'}
+              aria-label="Toggle language"
+            >
+              <Languages size={15} />
+              <span>{lang === 'en' ? 'VI' : 'EN'}</span>
+            </button>
+
             {user ? (
               <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-secondary)' }}>
@@ -68,12 +83,12 @@ export default function NavBar({ onConnectClick }: NavBarProps) {
                 </div>
                 <button onClick={handleLogout} className="hero-btn-login" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <LogOut size={16} />
-                  Log Out
+                  {t('nav_logout')}
                 </button>
               </div>
             ) : (
               <>
-                <a href="/login" className="hero-btn-login">Log In</a>
+                <a href="/login" className="hero-btn-login">{t('nav_login')}</a>
               </>
             )}
           </div>
