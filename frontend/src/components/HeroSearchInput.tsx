@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState, FormEvent } from 'react';
 import { Brain, Check, Cpu, Database, Gauge, Loader2, Mic, Square, Trash2, UserPlus, Zap } from 'lucide-react';
 import { transcribeSpeech } from '@/lib/api';
 import { SpeechModel } from '@/types';
+import { useLang } from '@/context/LanguageContext';
 
 interface ModelInfo {
   label: string;
@@ -40,6 +41,7 @@ export default function HeroSearchInput({
   onDeleteConnection,
   onShareConnection
 }: HeroSearchInputProps) {
+  const { t } = useLang();
   const [query, setQuery] = useState('');
   const [speechModel, setSpeechModel] = useState<SpeechModel>('whisper-large-v3-turbo');
   const [isRecording, setIsRecording] = useState(false);
@@ -49,9 +51,19 @@ export default function HeroSearchInput({
   const [showModelMenu, setShowModelMenu] = useState(false);
   const connectMenuRef = useRef<HTMLDivElement | null>(null);
   const modelMenuRef = useRef<HTMLDivElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<BlobPart[]>([]);
+
+  // Auto-resize textarea
+  useEffect(() => {
+    const ta = textareaRef.current;
+    if (!ta) return;
+    ta.style.height = 'auto';
+    const newHeight = Math.min(ta.scrollHeight, 160); // max 160px (~4 lines)
+    ta.style.height = `${newHeight}px`;
+  }, [query]);
 
   useEffect(() => {
     return () => {
@@ -76,6 +88,16 @@ export default function HeroSearchInput({
     e.preventDefault();
     if (query.trim() && !isLoading) {
       onSubmit(query.trim());
+    }
+  };
+
+  // Allow Shift+Enter for newlines, Enter to submit
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      if (query.trim() && !isLoading) {
+        onSubmit(query.trim());
+      }
     }
   };
 
@@ -129,36 +151,38 @@ export default function HeroSearchInput({
   };
 
   const modelDetails: Record<SpeechModel, ModelInfo> = {
-    'whisper-large-v3-turbo': { label: 'Groq Turbo', desc: 'Instant & Reliable', provider: 'Groq', icon: <Zap size={18} color="#4ade80" />, isFast: true },
-    'whisper-large-v3': { label: 'Groq Large V3', desc: 'Ultimate Accuracy', provider: 'Groq', icon: <Brain size={18} color="#4f83ff" />, isFast: true },
-    'small': { label: 'Whisper Small', desc: 'Balanced Performance', provider: 'OpenAI', icon: <Gauge size={18} color="#22d3ee" />, isFast: false },
-    'base': { label: 'Whisper Base', desc: 'Standard Light Model', provider: 'OpenAI', icon: <Cpu size={18} color="#94a3b8" />, isFast: false }
+    'whisper-large-v3-turbo': { label: 'Groq Turbo', desc: t('model_turbo_desc'), provider: 'Groq', icon: <Zap size={18} color="#4ade80" />, isFast: true },
+    'whisper-large-v3': { label: 'Groq Large V3', desc: t('model_large_desc'), provider: 'Groq', icon: <Brain size={18} color="#4f83ff" />, isFast: true },
+    'small': { label: 'Whisper Small', desc: t('model_small_desc'), provider: 'OpenAI', icon: <Gauge size={18} color="#22d3ee" />, isFast: false },
+    'base': { label: 'Whisper Base', desc: t('model_base_desc'), provider: 'OpenAI', icon: <Cpu size={18} color="#94a3b8" />, isFast: false }
   };
 
   return (
     <div className="hero-search-box">
       <div className="hero-search-top">
         <div className="hero-credits">
-          <span>60/450 credits</span>
-          <button className="hero-btn-upgrade">Upgrade</button>
+          <span>{t('hero_credits')}</span>
+          <button className="hero-btn-upgrade">{t('hero_upgrade')}</button>
         </div>
         <div className="hero-powered-by">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z" /></svg>
-          <span>Powered by GPT-4o</span>
+          <span>{t('hero_powered')}</span>
         </div>
       </div>
 
-      <form onSubmit={handleSubmit} className="hero-search-main">
-        <input
-          type="text"
+      <form onSubmit={handleSubmit} className="hero-search-main hero-search-main--textarea">
+        <textarea
+          ref={textareaRef}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Ask any question about your data..."
-          className="hero-input-field"
+          onKeyDown={handleKeyDown}
+          placeholder={t('hero_placeholder')}
+          className="hero-input-field hero-input-textarea"
+          rows={1}
         />
         <button type="submit" className="hero-btn-submit" disabled={isLoading || !query.trim()}>
           {isLoading ? (
-            <div className="hero-spinner"></div>
+            <div className="hero-spinner" />
           ) : (
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 7-7 7 7" /><path d="M12 19V5" /></svg>
           )}
@@ -178,12 +202,12 @@ export default function HeroSearchInput({
                   <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#22c55e', display: 'inline-block', marginRight: 5 }} />
                   {activeConnectionName}
                 </>
-              ) : 'Connect Data'}
+              ) : t('hero_connect')}
             </button>
             {showConnectMenu && (
               <div className="connect-dropdown">
                 <div className="connect-dropdown-header">
-                  <span>Connection Hub</span>
+                  <span>{t('connect_hub')}</span>
                   {activeConnectionName && (
                     <div className="connect-card-status-dot active"
                       style={{ background: '#22c55e', width: 8, height: 8 }} />
@@ -218,7 +242,7 @@ export default function HeroSearchInput({
                               {isActive && (
                                 <span className="connect-card-status-pill">
                                   <span className="pulse-dot" />
-                                  Active
+                                  {t('connect_status_active')}
                                 </span>
                               )}
                             </div>
@@ -228,7 +252,7 @@ export default function HeroSearchInput({
                           <div className="connect-card-actions" onClick={e => e.stopPropagation()}>
                             <button
                               type="button"
-                              title="Share Connection"
+                              title={t('connect_share_tooltip')}
                               className="action-icon-btn share"
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -240,7 +264,7 @@ export default function HeroSearchInput({
                             </button>
                             <button
                               type="button"
-                              title="Delete Connection"
+                              title={t('connect_delete_tooltip')}
                               className="action-icon-btn delete"
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -259,22 +283,21 @@ export default function HeroSearchInput({
                         <Database size={20} />
                       </div>
                       <div className="connect-card-info">
-                        <div className="connect-card-label">No Active Source</div>
-                        <div className="connect-card-title" style={{ fontSize: 12 }}>Connect to start querying</div>
+                        <div className="connect-card-label">{t('connect_no_active')}</div>
+                        <div className="connect-card-title" style={{ fontSize: 12 }}>{t('connect_start_querying')}</div>
                       </div>
                     </div>
                   )}
                 </div>
 
                 <div className="connect-dropdown-actions">
-
                   <button
                     type="button"
                     className="connect-dropdown-item"
                     onClick={() => { setShowConnectMenu(false); onConnectionsClick?.(); }}
                   >
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" /><circle cx="12" cy="12" r="3" /></svg>
-                    Manage Connections
+                    {t('connect_manage')}
                   </button>
                   <button
                     type="button"
@@ -282,7 +305,7 @@ export default function HeroSearchInput({
                     onClick={() => { setShowConnectMenu(false); onConnectClick?.(); }}
                   >
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="17 8 12 3 7 8" /><line x1="12" y1="3" x2="12" y2="15" /></svg>
-                    Import New Data
+                    {t('connect_import')}
                   </button>
                 </div>
               </div>
@@ -292,10 +315,10 @@ export default function HeroSearchInput({
             type="button"
             className="hero-action-btn"
             onClick={() => onPreviewClick?.()}
-            title="Preview Database Schema"
+            title={t('hero_preview')}
           >
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
-            Preview Schema
+            {t('hero_preview')}
           </button>
           <button
             type="button"
@@ -304,7 +327,7 @@ export default function HeroSearchInput({
             disabled={isLoading || isTranscribing}
           >
             {isTranscribing ? <Loader2 size={15} className="spin-icon" /> : isRecording ? <Square size={15} /> : <Mic size={15} />}
-            {isTranscribing ? 'Transcribing' : isRecording ? 'Stop' : 'Voice'}
+            {isTranscribing ? t('hero_transcribing') : isRecording ? t('hero_stop') : t('hero_voice')}
           </button>
           
           <div style={{ position: 'relative' }} ref={modelMenuRef}>
@@ -320,7 +343,7 @@ export default function HeroSearchInput({
             {showModelMenu && (
               <div className="model-dropdown">
                 <div className="model-dropdown-section">
-                  <div className="model-dropdown-header"><i /> Groq Core</div>
+                  <div className="model-dropdown-header"><i /> {t('model_groq_core')}</div>
                   {(['whisper-large-v3-turbo', 'whisper-large-v3'] as SpeechModel[]).map(val => (
                     <button
                       key={val}
@@ -339,7 +362,7 @@ export default function HeroSearchInput({
                 </div>
 
                 <div className="model-dropdown-section">
-                  <div className="model-dropdown-header"><i /> Standards</div>
+                  <div className="model-dropdown-header"><i /> {t('model_standards')}</div>
                   {(['small', 'base'] as SpeechModel[]).map(val => (
                     <button
                       key={val}
@@ -359,7 +382,7 @@ export default function HeroSearchInput({
             )}
           </div>
         </div>
-        <div className="hero-char-counter">{query.length}/3,000</div>
+        <div className="hero-char-counter">{query.length}{t('hero_char_limit')}</div>
       </div>
       {speechError && <div className="hero-speech-error">{speechError}</div>}
     </div>

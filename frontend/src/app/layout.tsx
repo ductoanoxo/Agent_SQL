@@ -27,12 +27,13 @@ const fustat = Fustat({
 });
 
 export const metadata: Metadata = {
-  title: 'NL2SQL Dashboard — Natural Language to SQL',
+  title: 'Data Bridge',
   description:
     'Convert natural language questions into SQL queries, execute them on PostgreSQL, and visualize results with interactive charts.',
 };
 
 import { ToastProvider } from '@/context/ToastContext';
+import { LanguageProvider } from '@/context/LanguageContext';
 
 export default function RootLayout({
   children,
@@ -41,10 +42,12 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={`${schibsted.variable} ${inter.variable} ${notoSans.variable} ${fustat.variable}`}>
-        <ToastProvider>
-          {children}
-        </ToastProvider>
+      <body suppressHydrationWarning className={`${schibsted.variable} ${inter.variable} ${notoSans.variable} ${fustat.variable}`}>
+        <LanguageProvider>
+          <ToastProvider>
+            {children}
+          </ToastProvider>
+        </LanguageProvider>
       </body>
     </html>
   );
