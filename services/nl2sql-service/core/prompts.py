@@ -146,12 +146,12 @@ Generate a Semantic SQL query and respond in EXACTLY this JSON format (no markdo
 5. Use LIMIT when the query could return many rows (default to 100 if unspecified).
 6. Format the SQL for readability with proper indentation.
 7. Use aggregate functions (COUNT, SUM, AVG, etc.) when the user asks for totals, averages, or counts.
-8. **POSTGRESQL DATE/TIME SYNTAX** — This database is PostgreSQL. You MUST follow these rules strictly:
+8. **POSTGRESQL DATE/TIME & INTERVAL SYNTAX** — This database is PostgreSQL. You MUST follow these rules strictly:
    - Use `CURRENT_DATE` (no parentheses), NOT `current_date()` or `now()::date`
    - Use `CURRENT_TIMESTAMP` (no parentheses), NOT `current_timestamp()` or `now()`
    - Use `NOW()` only when you need a timestamp with timezone
    - For truncating dates: `DATE_TRUNC('month', CURRENT_DATE)` — NOT `date_trunc('month', current_date())`
-   - For date arithmetic: `CURRENT_DATE - INTERVAL '30 days'`, NOT `DATEADD` or `DATE_ADD`
+   - For date arithmetic & intervals: ALWAYS use quoted intervals like `INTERVAL '30 days'` or `INTERVAL '1 month'`. NEVER use unquoted expressions like `INTERVAL 1 MONTH` or `INTERVAL 7 DAYS`, which are syntax errors in PostgreSQL.
    - For extracting parts: `EXTRACT(YEAR FROM column)` or `DATE_PART('year', column)`
    - NEVER use `CAST(current_date() AS TIMESTAMP)` — use `CURRENT_DATE::TIMESTAMP` instead
    - NEVER add `()` to `CURRENT_DATE` or `CURRENT_TIMESTAMP` — they are keywords, not functions
@@ -217,13 +217,14 @@ Validate the query and respond in EXACTLY this JSON format (no markdown, no code
 5. Remember this is Semantic SQL, meaning implicit JOINs via dot notation (`Model.Relationship.column`) are VALID.
 6. VERIFY that if the query uses `GROUP BY`, all non-aggregated columns in the `SELECT` clause are strictly listed in the `GROUP BY` clause. If any non-aggregated column in the SELECT is missing from `GROUP BY`, report an issue and fix the query in `corrected_sql` by adding the missing columns to the `GROUP BY` clause.
 7. **POSTGRESQL DATE SYNTAX**: Check for invalid date/time function calls. The following are ERRORS that MUST be corrected:
-   - `current_date()` with parentheses → fix to `CURRENT_DATE` (no parentheses)
+   - `current_date()` with parentheses → fix to `CURRENT_DATE` (no parentheses) or `NOW()::date`
    - `current_timestamp()` with parentheses → fix to `CURRENT_TIMESTAMP`
    - `CAST(current_date() AS ...)` → fix to `CURRENT_DATE::TIMESTAMP` or `CURRENT_DATE`
    - `date_trunc('...', current_date())` → fix to `DATE_TRUNC('...', CURRENT_DATE)`
    If you find any of these, set `is_valid: false`, report the issue, and provide the corrected SQL.
-8. If issues are found, provide a corrected version
-9. Return compact valid JSON. Keep corrected_sql as a single-line JSON string with escaped characters only.
+8. **POSTGRESQL INTERVAL CHECK**: Verify that the query **does not** contain unquoted interval expressions like `INTERVAL 1 MONTH` or `INTERVAL 7 DAYS`. If you find them, mark the query as invalid/having issues, and you **MUST** correct them to use quoted strings (e.g. `INTERVAL '1 month'`, `INTERVAL '7 days'`) in `corrected_sql`.
+9. If issues are found, provide a corrected version
+10. Return compact valid JSON. Keep corrected_sql as a single-line JSON string with escaped characters only.
 """
 
 
