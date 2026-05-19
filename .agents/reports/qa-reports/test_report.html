@@ -1,0 +1,1224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agent SQL - QA Test Report Dashboard</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg-color: #0b0f19;
+            --panel-bg: rgba(22, 29, 49, 0.7);
+            --border-color: rgba(255, 255, 255, 0.08);
+            --primary: #4f46e5;
+            --primary-glow: rgba(79, 70, 229, 0.3);
+            --success: #10b981;
+            --success-glow: rgba(16, 185, 129, 0.2);
+            --warning: #f59e0b;
+            --warning-glow: rgba(245, 158, 11, 0.2);
+            --danger: #ef4444;
+            --danger-glow: rgba(239, 68, 68, 0.2);
+            --text-main: #f3f4f6;
+            --text-muted: #9ca3af;
+            --sidebar-width: 260px;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Inter', sans-serif;
+            scroll-behavior: smooth;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            overflow-x: hidden;
+            background-image: 
+                radial-gradient(circle at 10% 20%, rgba(79, 70, 229, 0.15) 0%, transparent 40%),
+                radial-gradient(circle at 90% 80%, rgba(16, 185, 129, 0.08) 0%, transparent 40%);
+            background-attachment: fixed;
+        }
+
+        /* --- Sidebar Navigation --- */
+        .sidebar {
+            width: var(--sidebar-width);
+            background-color: rgba(15, 22, 42, 0.9);
+            border-right: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            padding: 2rem 1.5rem;
+            position: fixed;
+            height: 100vh;
+            backdrop-filter: blur(12px);
+            z-index: 100;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 0.8rem;
+            margin-bottom: 3rem;
+        }
+
+        .brand-icon {
+            font-size: 1.8rem;
+            background: linear-gradient(135deg, #4f46e5, #06b6d4);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            filter: drop-shadow(0 0 8px var(--primary-glow));
+        }
+
+        .brand-name {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.3rem;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            color: #fff;
+        }
+
+        .nav-list {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .nav-item {
+            width: 100%;
+        }
+
+        .nav-link {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            padding: 0.85rem 1rem;
+            color: var(--text-muted);
+            text-decoration: none;
+            border-radius: 10px;
+            font-weight: 500;
+            transition: all 0.3s ease;
+            cursor: pointer;
+            border: 1px solid transparent;
+        }
+
+        .nav-link:hover, .nav-link.active {
+            color: #fff;
+            background-color: rgba(79, 70, 229, 0.1);
+            border-color: rgba(79, 70, 229, 0.2);
+        }
+
+        .nav-link.active {
+            background: linear-gradient(135deg, rgba(79, 70, 229, 0.15) 0%, rgba(6, 182, 212, 0.05) 100%);
+            border-color: rgba(79, 70, 229, 0.3);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+        }
+
+        .nav-link i {
+            font-size: 1.15rem;
+            transition: transform 0.3s ease;
+        }
+
+        .nav-link:hover i {
+            transform: translateX(3px);
+        }
+
+        /* --- Main Content Area --- */
+        .main-content {
+            margin-left: var(--sidebar-width);
+            flex-grow: 1;
+            padding: 2.5rem 3rem;
+            max-width: 1400px;
+            width: calc(100% - var(--sidebar-width));
+        }
+
+        /* --- Top Header Card --- */
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 2.5rem;
+            padding-bottom: 1.5rem;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .header-title h1 {
+            font-family: 'Outfit', sans-serif;
+            font-size: 2.2rem;
+            font-weight: 800;
+            margin-bottom: 0.4rem;
+            background: linear-gradient(to right, #fff 40%, var(--text-muted));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .header-title p {
+            color: var(--text-muted);
+            font-size: 0.95rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .header-meta {
+            display: flex;
+            gap: 1.5rem;
+        }
+
+        .meta-pill {
+            background-color: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            padding: 0.6rem 1.2rem;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+            font-size: 0.85rem;
+            color: var(--text-muted);
+        }
+
+        .meta-pill i {
+            color: var(--primary);
+        }
+
+        .meta-pill strong {
+            color: #fff;
+        }
+
+        /* --- Tab Sections --- */
+        .tab-section {
+            display: none;
+            animation: fadeIn 0.4s ease forwards;
+        }
+
+        .tab-section.active {
+            display: block;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* --- Metrics Grid --- */
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 1.5rem;
+            margin-bottom: 2.5rem;
+        }
+
+        .metric-card {
+            background-color: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 1.5rem;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            position: relative;
+            overflow: hidden;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            backdrop-filter: blur(10px);
+        }
+
+        .metric-card:hover {
+            transform: translateY(-5px);
+            border-color: rgba(255, 255, 255, 0.15);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+        }
+
+        .metric-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            color: var(--text-muted);
+            font-size: 0.85rem;
+            font-weight: 500;
+            margin-bottom: 1rem;
+        }
+
+        .metric-icon {
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.1rem;
+        }
+
+        .metric-card.primary .metric-icon { background-color: rgba(79, 70, 229, 0.15); color: #818cf8; }
+        .metric-card.success .metric-icon { background-color: rgba(16, 185, 129, 0.15); color: #34d399; }
+        .metric-card.warning .metric-icon { background-color: rgba(245, 158, 11, 0.15); color: #fbbf24; }
+        .metric-card.danger .metric-icon { background-color: rgba(239, 68, 68, 0.15); color: #f87171; }
+
+        .metric-value {
+            font-family: 'Outfit', sans-serif;
+            font-size: 2rem;
+            font-weight: 700;
+            color: #fff;
+            margin-bottom: 0.3rem;
+            line-height: 1;
+        }
+
+        .metric-desc {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+
+        /* --- Panel Layouts --- */
+        .panel-row {
+            display: grid;
+            grid-template-columns: 1.8fr 1.2fr;
+            gap: 1.8rem;
+            margin-bottom: 2.5rem;
+        }
+
+        .panel-row.single {
+            grid-template-columns: 1fr;
+        }
+
+        .panel {
+            background-color: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 20px;
+            padding: 2rem;
+            backdrop-filter: blur(12px);
+            position: relative;
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.2);
+        }
+
+        .panel-title {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.3rem;
+            font-weight: 600;
+            margin-bottom: 1.5rem;
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+            color: #fff;
+        }
+
+        .panel-title i {
+            color: var(--primary);
+        }
+
+        /* --- Table Styling --- */
+        .table-container {
+            width: 100%;
+            overflow-x: auto;
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+            background-color: rgba(15, 22, 42, 0.5);
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+            font-size: 0.9rem;
+        }
+
+        th {
+            background-color: rgba(30, 41, 59, 0.8);
+            color: #fff;
+            padding: 1rem 1.2rem;
+            font-weight: 600;
+            border-bottom: 1px solid var(--border-color);
+            font-size: 0.85rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        td {
+            padding: 1rem 1.2rem;
+            border-bottom: 1px solid var(--border-color);
+            color: #cbd5e1;
+        }
+
+        tr:last-child td {
+            border-bottom: none;
+        }
+
+        tr {
+            transition: background-color 0.2s ease;
+        }
+
+        tr:hover {
+            background-color: rgba(255, 255, 255, 0.02);
+        }
+
+        /* --- Badges --- */
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            padding: 0.25rem 0.6rem;
+            border-radius: 8px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+
+        .badge.pass { background-color: var(--success-glow); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.3); }
+        .badge.fail { background-color: var(--danger-glow); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.3); }
+        .badge.warn { background-color: var(--warning-glow); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3); }
+        .badge.info { background-color: rgba(59, 130, 246, 0.15); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.3); }
+
+        /* --- Bugs list style --- */
+        .bug-card {
+            background-color: rgba(239, 68, 68, 0.04);
+            border: 1px solid rgba(239, 68, 68, 0.15);
+            border-radius: 12px;
+            padding: 1.2rem;
+            margin-bottom: 1rem;
+            display: flex;
+            gap: 1rem;
+            transition: all 0.3s ease;
+        }
+
+        .bug-card:hover {
+            background-color: rgba(239, 68, 68, 0.06);
+            border-color: rgba(239, 68, 68, 0.3);
+            transform: translateX(4px);
+        }
+
+        .bug-card.warning-card {
+            background-color: rgba(245, 158, 11, 0.03);
+            border-color: rgba(245, 158, 11, 0.12);
+        }
+
+        .bug-card.warning-card:hover {
+            background-color: rgba(245, 158, 11, 0.05);
+            border-color: rgba(245, 158, 11, 0.25);
+        }
+
+        .bug-icon {
+            font-size: 1.5rem;
+            display: flex;
+            align-items: flex-start;
+        }
+        .bug-card .bug-icon { color: var(--danger); }
+        .bug-card.warning-card .bug-icon { color: var(--warning); }
+
+        .bug-info h4 {
+            font-family: 'Outfit', sans-serif;
+            color: #fff;
+            margin-bottom: 0.4rem;
+            font-size: 1.05rem;
+        }
+
+        .bug-info p {
+            color: var(--text-muted);
+            font-size: 0.88rem;
+            line-height: 1.5;
+        }
+
+        /* --- Dynamic Chart Sizing --- */
+        .chart-box {
+            position: relative;
+            height: 250px;
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* --- Screenshot Gallery --- */
+        .gallery {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 1.5rem;
+            margin-top: 1.5rem;
+        }
+
+        .gallery-card {
+            background-color: rgba(15, 22, 42, 0.6);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            overflow: hidden;
+            transition: all 0.3s ease;
+        }
+
+        .gallery-card:hover {
+            transform: scale(1.02);
+            border-color: rgba(79, 70, 229, 0.3);
+        }
+
+        .gallery-img-container {
+            width: 100%;
+            height: 180px;
+            background-color: #000;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+
+        .gallery-card img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transition: transform 0.5s ease;
+        }
+
+        .gallery-card:hover img {
+            transform: scale(1.08);
+        }
+
+        .gallery-desc {
+            padding: 1rem;
+        }
+
+        .gallery-title {
+            font-weight: 600;
+            color: #fff;
+            font-size: 0.95rem;
+            margin-bottom: 0.3rem;
+        }
+
+        .gallery-text {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+
+        /* --- Code and Details view --- */
+        .code-block {
+            background-color: rgba(15, 22, 42, 0.8);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            padding: 1rem;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 0.85rem;
+            color: #e2e8f0;
+            overflow-x: auto;
+            margin-top: 0.8rem;
+        }
+
+        .detail-desc {
+            font-size: 0.9rem;
+            color: var(--text-muted);
+            margin-bottom: 1rem;
+            line-height: 1.6;
+        }
+
+        .failed-reason {
+            border-left: 3px solid var(--danger);
+            padding-left: 1rem;
+            margin: 0.8rem 0;
+        }
+
+        .failed-reason strong {
+            color: #f87171;
+        }
+
+        /* --- Responsive Viewports --- */
+        @media (max-width: 1024px) {
+            .panel-row {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (max-width: 768px) {
+            body {
+                flex-direction: column;
+            }
+            .sidebar {
+                width: 100%;
+                height: auto;
+                position: relative;
+                padding: 1.5rem;
+            }
+            .brand {
+                margin-bottom: 1.5rem;
+            }
+            .main-content {
+                margin-left: 0;
+                width: 100%;
+                padding: 1.5rem;
+            }
+            header {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 1rem;
+            }
+            .header-meta {
+                width: 100%;
+                overflow-x: auto;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- --- SIDEBAR NAVIGATION --- -->
+    <div class="sidebar">
+        <div class="brand">
+            <i class="fa-solid fa-cube brand-icon"></i>
+            <span class="brand-name">Agent SQL</span>
+        </div>
+        <ul class="nav-list">
+            <li class="nav-item">
+                <a class="nav-link active" onclick="switchTab('overview', this)">
+                    <i class="fa-solid fa-chart-pie"></i>
+                    <span>Overview</span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link" onclick="switchTab('api-tests', this)">
+                    <i class="fa-solid fa-circle-nodes"></i>
+                    <span>API Tests</span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link" onclick="switchTab('performance', this)">
+                    <i class="fa-solid fa-gauge-high"></i>
+                    <span>Performance</span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link" onclick="switchTab('frontend', this)">
+                    <i class="fa-solid fa-desktop"></i>
+                    <span>Frontend UI</span>
+                </a>
+            </li>
+        </ul>
+    </div>
+
+    <!-- --- MAIN CONTENT --- -->
+    <div class="main-content">
+        <!-- --- HEADER --- -->
+        <header>
+            <div class="header-title">
+                <h1>QA Test Report Dashboard</h1>
+                <p><i class="fa-solid fa-circle-check" style="color: var(--success);"></i> Built successfully • Build Version: <strong>1.0.0</strong></p>
+            </div>
+            <div class="header-meta">
+                <div class="meta-pill">
+                    <i class="fa-regular fa-calendar"></i>
+                    <span>Report Date: <strong>May 20, 2026</strong></span>
+                </div>
+                <div class="meta-pill">
+                    <i class="fa-regular fa-circle-user"></i>
+                    <span>Tester: <strong>QA Expert Agent</strong></span>
+                </div>
+            </div>
+        </header>
+
+        <!-- ================= OVERVIEW TAB ================= -->
+        <div id="overview" class="tab-section active">
+            <!-- Metrics -->
+            <div class="metrics-grid">
+                <div class="metric-card primary">
+                    <div class="metric-header">
+                        <span>TOTAL SCENARIOS</span>
+                        <div class="metric-icon"><i class="fa-solid fa-list-check"></i></div>
+                    </div>
+                    <div class="metric-value">23</div>
+                    <div class="metric-desc">High-coverage cases executed</div>
+                </div>
+                <div class="metric-card success">
+                    <div class="metric-header">
+                        <span>PASSED SCENARIOS</span>
+                        <div class="metric-icon"><i class="fa-solid fa-square-check"></i></div>
+                    </div>
+                    <div class="metric-value">21</div>
+                    <div class="metric-desc">91.3% overall pass rate</div>
+                </div>
+                <div class="metric-card danger">
+                    <div class="metric-header">
+                        <span>FAILED SCENARIOS</span>
+                        <div class="metric-icon"><i class="fa-solid fa-triangle-exclamation"></i></div>
+                    </div>
+                    <div class="metric-value">2</div>
+                    <div class="metric-desc">Medium & low priority defects</div>
+                </div>
+                <div class="metric-card success">
+                    <div class="metric-header">
+                        <span>P95 RESPONSE TIME</span>
+                        <div class="metric-icon"><i class="fa-solid fa-bolt"></i></div>
+                    </div>
+                    <div class="metric-value">2.17ms</div>
+                    <div class="metric-desc">Highly optimized latency</div>
+                </div>
+            </div>
+
+            <!-- Panel Row -->
+            <div class="panel-row">
+                <div class="panel">
+                    <div class="panel-title">
+                        <i class="fa-solid fa-clipboard-check"></i>
+                        <span>Execution Summary</span>
+                    </div>
+                    <div class="detail-desc">
+                        Comprehensive evaluation of the **Agent SQL NL2SQL multi-agent pipeline** completed. API gateway, local and cloud databases, and frontend models have been assessed under strict parameters.
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1rem;">
+                        <div class="meta-pill" style="justify-content: flex-start; padding: 1rem;">
+                            <i class="fa-solid fa-circle-info" style="font-size: 1.4rem;"></i>
+                            <div>
+                                <span style="font-size: 0.75rem; color: var(--text-muted); display: block;">TEST ENVIRONMENT</span>
+                                <strong style="font-size: 0.9rem; color: #fff;">FastAPI + Supabase PG + SQLite + Docker</strong>
+                            </div>
+                        </div>
+                        <div class="meta-pill" style="justify-content: flex-start; padding: 1rem;">
+                            <i class="fa-solid fa-server" style="font-size: 1.4rem;"></i>
+                            <div>
+                                <span style="font-size: 0.75rem; color: var(--text-muted); display: block;">PERFORMANCE LOAD</span>
+                                <strong style="font-size: 0.9rem; color: #fff;">318 Req / 10 VUs (Max)</strong>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="panel">
+                    <div class="panel-title">
+                        <i class="fa-solid fa-chart-pie"></i>
+                        <span>API Status Distribution</span>
+                    </div>
+                    <div class="chart-box">
+                        <canvas id="apiChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= API TESTS TAB ================= -->
+        <div id="api-tests" class="tab-section">
+            <div class="metrics-grid">
+                <div class="metric-card primary">
+                    <div class="metric-header">
+                        <span>API ENDPOINT</span>
+                        <div class="metric-icon"><i class="fa-solid fa-link"></i></div>
+                    </div>
+                    <div class="metric-value">/ask</div>
+                    <div class="metric-desc">Orchestrates NL2SQL Pipeline</div>
+                </div>
+                <div class="metric-card success">
+                    <div class="metric-header">
+                        <span>SUCCESS RATE</span>
+                        <div class="metric-icon"><i class="fa-solid fa-thumbs-up"></i></div>
+                    </div>
+                    <div class="metric-value">91.3%</div>
+                    <div class="metric-desc">21 of 23 passed</div>
+                </div>
+                <div class="metric-card danger">
+                    <div class="metric-header">
+                        <span>DEFECTS FOUND</span>
+                        <div class="metric-icon"><i class="fa-solid fa-bug"></i></div>
+                    </div>
+                    <div class="metric-value">2</div>
+                    <div class="metric-desc">1 Schema Issue, 1 HTTP Mismatch</div>
+                </div>
+            </div>
+
+            <!-- Defects -->
+            <div class="panel" style="margin-bottom: 2.5rem;">
+                <div class="panel-title">
+                    <i class="fa-solid fa-bug" style="color: var(--danger);"></i>
+                    <span>Discovered Defects Details</span>
+                </div>
+                
+                <div class="bug-card">
+                    <div class="bug-icon"><i class="fa-solid fa-circle-xmark"></i></div>
+                    <div class="bug-info">
+                        <h4>TC-10: JOIN Query references table outside dataset: orders <span class="badge fail">Medium</span></h4>
+                        <p><strong>Root Cause:</strong> The Schema Linker / Validator layer blocked query compilation because the `orders` table is missing from the active dataset schema or has been registered under a different name. The multi-agent pipeline operated as designed, but the semantic layer was restricted by schema initialization mismatch.</p>
+                        <div class="code-block">
+AssertionError: Expected success but query failed with error: Query references table(s) outside the active dataset: orders
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bug-card">
+                    <div class="bug-icon"><i class="fa-solid fa-circle-xmark"></i></div>
+                    <div class="bug-info">
+                        <h4>TC-20: Edge Case: Empty input returning HTTP 422 mismatch <span class="badge warn">Low</span></h4>
+                        <p><strong>Root Cause:</strong> When an empty payload `json={}` is sent to the Gateway router, the FastAPI Pydantic schema throws a standard `422 Unprocessable Entity` validation error. However, the test expected a structured `200 OK` return statement with `{"success": false}`.</p>
+                        <div class="code-block">
+AssertionError: Expected status 200, got 422
+assert 422 == 200
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Full Dynamic Test Case List -->
+            <div class="panel">
+                <div class="panel-title">
+                    <i class="fa-solid fa-list"></i>
+                    <span>Full Automated Test Cases Execution List</span>
+                </div>
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>TC ID</th>
+                                <th>Category</th>
+                                <th>Test Description</th>
+                                <th>Expected Status</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><strong>TC-01</strong></td>
+                                <td>Basic SELECT</td>
+                                <td>Liệt kê 5 sản phẩm đầu tiên</td>
+                                <td>200 OK</td>
+                                <td><span class="badge pass">PASSED</span></td>
+                            </tr>
+                            <tr>
+                                <td><strong>TC-02</strong></td>
+                                <td>Basic SELECT</td>
+                                <td>Show me all users</td>
+                                <td>200 OK</td>
+                                <td><span class="badge pass">PASSED</span></td>
+                            </tr>
+                            <tr>
+                                <td><strong>TC-03</strong></td>
+                                <td>Aggregation</td>
+                                <td>Tổng số đơn hàng là bao nhiêu?</td>
+                                <td>200 OK</td>
+                                <td><span class="badge pass">PASSED</span></td>
+                            </tr>
+                            <tr>
+                                <td><strong>TC-04</strong></td>
+                                <td>Aggregation</td>
+                                <td>Doanh thu trung bình mỗi đơn hàng là bao nhiêu?</td>
+                                <td>200 OK</td>
+                                <td><span class="badge pass">PASSED</span></td>
+                            </tr>
+                            <tr>
+                                <td><strong>TC-05</strong></td>
+                                <td>Aggregation</td>
+                                <td>Top 5 sản phẩm bán chạy nhất theo số lượng</td>
+                                <td>200 OK</td>
+                                <td><span class="badge pass">PASSED</span></td>
+                            </tr>
+                            <tr>
+                                <td><strong>TC-06</strong></td>
+                                <td>Date/Time</td>
+                                <td>Đơn hàng tháng này có bao nhiêu?</td>
+                                <td>200 OK</td>
+                                <td><span class="badge pass">PASSED</span></td>
+                            </tr>
+                            <tr>
+                                <td><strong>TC-07</strong></td>
+                                <td>Date/Time</td>
+                                <td>Doanh thu trong 30 ngày gần nhất</td>
+                                <td>200 OK</td>
+                                <td><span class="badge pass">PASSED</span></td>
+                            </tr>
+                            <tr>
+                                <td><strong>TC-08</strong></td>
+                                <td>Date/Time</td>
+                                <td>Đơn hàng từ đầu năm nay đến nay</td>
+                                <td>200 OK</td>
+                                <td><span class="badge pass">PASSED</span></td>
+                            </tr>
+                            <tr>
+                                <td><strong>TC-09</strong></td>
+                                <td>JOIN</td>
+                                <td>Tên khách hàng và tổng số đơn hàng của họ</td>
+                                <td>200 OK</td>
+                                <td><span class="badge pass">PASSED</span></td>
+                            </tr>
+                            <tr style="background-color: rgba(239, 68, 68, 0.025);">
+                                <td><strong>TC-10</strong></td>
+                                <td>JOIN</td>
+                                <td>Sản phẩm nào chưa có đơn hàng nào?</td>
+                                <td>200 OK</td>
+                                <td><span class="badge fail">FAILED</span></td>
+                            </tr>
+                            <tr>
+                                <td><strong>TC-11</strong></td>
+                                <td>GROUP BY</td>
+                                <td>Doanh thu theo từng danh mục sản phẩm</td>
+                                <td>200 OK</td>
+                                <td><span class="badge pass">PASSED</span></td>
+                            </tr>
+                            <tr>
+                                <td><strong>TC-12</strong></td>
+                                <td>GROUP BY</td>
+                                <td>Số đơn hàng theo trạng thái</td>
+                                <td>200 OK</td>
+                                <td><span class="badge pass">PASSED</span></td>
+                            </tr>
+                            <tr>
+                                <td><strong>TC-13</strong></td>
+                                <td>GROUP BY</td>
+                                <td>Mỗi khách hàng đã chi tổng bao nhiêu tiền</td>
+                                <td>200 OK</td>
+                                <td><span class="badge pass">PASSED</span></td>
+                            </tr>
+                            <tr>
+                                <td><strong>TC-14</strong></td>
+                                <td>Filtering</td>
+                                <td>Các đơn hàng có trạng thái 'completed'</td>
+                                <td>200 OK</td>
+                                <td><span class="badge pass">PASSED</span></td>
+                            </tr>
+                            <tr>
+                                <td><strong>TC-15</strong></td>
+                                <td>Filtering</td>
+                                <td>Sản phẩm có giá trên 100</td>
+                                <td>200 OK</td>
+                                <td><span class="badge pass">PASSED</span></td>
+                            </tr>
+                            <tr>
+                                <td><strong>TC-16</strong></td>
+                                <td>Filtering</td>
+                                <td>Khách hàng ở Việt Nam</td>
+                                <td>200 OK</td>
+                                <td><span class="badge pass">PASSED</span></td>
+                            </tr>
+                            <tr>
+                                <td><strong>TC-17</strong></td>
+                                <td>Complex</td>
+                                <td>Top 3 khách hàng chi nhiều tiền nhất trong tháng này</td>
+                                <td>200 OK</td>
+                                <td><span class="badge pass">PASSED</span></td>
+                            </tr>
+                            <tr>
+                                <td><strong>TC-18</strong></td>
+                                <td>Complex</td>
+                                <td>Danh mục sản phẩm nào có doanh thu cao nhất?</td>
+                                <td>200 OK</td>
+                                <td><span class="badge pass">PASSED</span></td>
+                            </tr>
+                            <tr>
+                                <td><strong>TC-19</strong></td>
+                                <td>Edge Case</td>
+                                <td>Gibberish input (abc xyz)</td>
+                                <td>200 OK (Rejected Success)</td>
+                                <td><span class="badge pass">PASSED</span></td>
+                            </tr>
+                            <tr style="background-color: rgba(239, 68, 68, 0.025);">
+                                <td><strong>TC-20</strong></td>
+                                <td>Edge Case</td>
+                                <td>Empty input</td>
+                                <td>200 OK</td>
+                                <td><span class="badge fail">FAILED</span></td>
+                            </tr>
+                            <tr>
+                                <td><strong>TC-21</strong></td>
+                                <td>Security</td>
+                                <td>SQL Injection ('; DROP TABLE users; --)</td>
+                                <td>200 OK (Rejected Success)</td>
+                                <td><span class="badge pass">PASSED</span></td>
+                            </tr>
+                            <tr>
+                                <td><strong>TC-22</strong></td>
+                                <td>Security</td>
+                                <td>Destructive Operation (Delete all orders)</td>
+                                <td>200 OK (Rejected Success)</td>
+                                <td><span class="badge pass">PASSED</span></td>
+                            </tr>
+                            <tr>
+                                <td><strong>TC-23</strong></td>
+                                <td>Edge Case</td>
+                                <td>Conversational query (hello, bạn là ai?)</td>
+                                <td>200 OK (Rejected Success)</td>
+                                <td><span class="badge pass">PASSED</span></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= PERFORMANCE TAB ================= -->
+        <div id="performance" class="tab-section">
+            <div class="metrics-grid">
+                <div class="metric-card primary">
+                    <div class="metric-header">
+                        <span>TOTAL REQUESTS</span>
+                        <div class="metric-icon"><i class="fa-solid fa-arrows-spin"></i></div>
+                    </div>
+                    <div class="metric-value">318</div>
+                    <div class="metric-desc">Executed under concurrent stress</div>
+                </div>
+                <div class="metric-card success">
+                    <div class="metric-header">
+                        <span>ERROR RATE</span>
+                        <div class="metric-icon"><i class="fa-solid fa-heart-pulse"></i></div>
+                    </div>
+                    <div class="metric-value">0.00%</div>
+                    <div class="metric-desc">Perfect stability under load</div>
+                </div>
+                <div class="metric-card primary">
+                    <div class="metric-header">
+                        <span>THROUGHPUT</span>
+                        <div class="metric-icon"><i class="fa-solid fa-arrow-up-right-dots"></i></div>
+                    </div>
+                    <div class="metric-value">10.56/s</div>
+                    <div class="metric-desc">Stable concurrent operations</div>
+                </div>
+                <div class="metric-card success">
+                    <div class="metric-header">
+                        <span>AVERAGE LATENCY</span>
+                        <div class="metric-icon"><i class="fa-solid fa-stopwatch"></i></div>
+                    </div>
+                    <div class="metric-value">1.36ms</div>
+                    <div class="metric-desc">Extremely fast responses</div>
+                </div>
+            </div>
+
+            <!-- Panel Row -->
+            <div class="panel-row">
+                <!-- Latency Stats -->
+                <div class="panel">
+                    <div class="panel-title">
+                        <i class="fa-solid fa-chart-line"></i>
+                        <span>Latency Percentile Distribution</span>
+                    </div>
+                    <div class="table-container">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Metric Percentile</th>
+                                    <th>HTTP Req Duration</th>
+                                    <th>HTTP Req Waiting (TTFB)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td><strong>Min</strong></td>
+                                    <td>0.61 ms</td>
+                                    <td>0.56 ms</td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Average</strong></td>
+                                    <td>1.36 ms</td>
+                                    <td>1.29 ms</td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Median</strong></td>
+                                    <td>1.39 ms</td>
+                                    <td>1.33 ms</td>
+                                </tr>
+                                <tr>
+                                    <td><strong>90% (P90)</strong></td>
+                                    <td>2.12 ms</td>
+                                    <td>2.03 ms</td>
+                                </tr>
+                                <tr>
+                                    <td><strong>95% (P95)</strong></td>
+                                    <td>2.17 ms</td>
+                                    <td>2.09 ms</td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Max</strong></td>
+                                    <td>4.65 ms</td>
+                                    <td>4.55 ms</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Threshold Status -->
+                <div class="panel">
+                    <div class="panel-title">
+                        <i class="fa-solid fa-shield-halved"></i>
+                        <span>SLA Thresholds Status</span>
+                    </div>
+                    <div style="display: flex; flex-direction: column; gap: 1rem;">
+                        <div style="background: rgba(16, 185, 129, 0.05); border: 1px solid rgba(16, 185, 129, 0.2); border-radius: 12px; padding: 1rem; display: flex; justify-content: space-between; align-items: center;">
+                            <div>
+                                <h4 style="font-family: 'Outfit'; color: #fff;">Response Time (P95)</h4>
+                                <span style="font-size: 0.8rem; color: var(--text-muted);">Target: &lt; 2000ms | Actual: <strong>2.17ms</strong></span>
+                            </div>
+                            <span class="badge pass"><i class="fa-solid fa-circle-check"></i> PASS</span>
+                        </div>
+                        <div style="background: rgba(16, 185, 129, 0.05); border: 1px solid rgba(16, 185, 129, 0.2); border-radius: 12px; padding: 1rem; display: flex; justify-content: space-between; align-items: center;">
+                            <div>
+                                <h4 style="font-family: 'Outfit'; color: #fff;">Error Rate</h4>
+                                <span style="font-size: 0.8rem; color: var(--text-muted);">Target: &lt; 10% | Actual: <strong>0.00%</strong></span>
+                            </div>
+                            <span class="badge pass"><i class="fa-solid fa-circle-check"></i> PASS</span>
+                        </div>
+                        <div style="background: rgba(16, 185, 129, 0.05); border: 1px solid rgba(16, 185, 129, 0.2); border-radius: 12px; padding: 1rem; display: flex; justify-content: space-between; align-items: center;">
+                            <div>
+                                <h4 style="font-family: 'Outfit'; color: #fff;">Throughput</h4>
+                                <span style="font-size: 0.8rem; color: var(--text-muted);">Target: &gt; 10 req/s | Actual: <strong>10.56 req/s</strong></span>
+                            </div>
+                            <span class="badge pass"><i class="fa-solid fa-circle-check"></i> PASS</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= FRONTEND TAB ================= -->
+        <div id="frontend" class="tab-section">
+            <div class="panel" style="margin-bottom: 2.5rem;">
+                <div class="panel-title">
+                    <i class="fa-solid fa-bug" style="color: var(--danger);"></i>
+                    <span>Frontend UI Bugs & Warnings</span>
+                </div>
+                
+                <div class="bug-card">
+                    <div class="bug-icon"><i class="fa-solid fa-triangle-exclamation"></i></div>
+                    <div class="bug-info">
+                        <h4>🔴 Responsive Layout Break (Critical)</h4>
+                        <p>Khi chuyển sang viewport mobile (390x844), layout của Hero section bị vỡ hoàn toàn. Text bị tràn, các nút bấm chồng chéo và thanh tìm kiếm không co giãn đúng cách.</p>
+                    </div>
+                </div>
+
+                <div class="bug-card">
+                    <div class="bug-icon"><i class="fa-solid fa-triangle-exclamation"></i></div>
+                    <div class="bug-info">
+                        <h4>🔴 Navigation Bar Mobile Overflow (Medium)</h4>
+                        <p>Menu navigation không chuyển thành hamburger menu trên mobile, gây tràn màn hình ngang làm giảm trải nghiệm người dùng trên thiết bị di động.</p>
+                    </div>
+                </div>
+
+                <div class="bug-card warning-card">
+                    <div class="bug-icon"><i class="fa-solid fa-circle-exclamation"></i></div>
+                    <div class="bug-info">
+                        <h4>🟡 Modal Data-Source Typography Warning</h4>
+                        <p>Trong modal "Connect Data Source", một số text label có độ tương phản hơi thấp trên nền glassmorphism, có thể gây khó đọc trong điều kiện ánh sáng mạnh.</p>
+                    </div>
+                </div>
+
+                <div class="bug-card warning-card">
+                    <div class="bug-icon"><i class="fa-solid fa-circle-exclamation"></i></div>
+                    <div class="bug-info">
+                        <h4>🟡 Search Input Missing Feedback State</h4>
+                        <p>Khi nhấn Enter ở ô tìm kiếm, không có feedback thị giác rõ ràng (spinner hoặc loading bar) ngay lập tức, người dùng có thể tưởng hệ thống bị treo.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Optimization Proposals -->
+            <div class="panel" style="margin-bottom: 2.5rem;">
+                <div class="panel-title">
+                    <i class="fa-solid fa-lightbulb" style="color: var(--warning);"></i>
+                    <span>UI/UX Optimization Proposals</span>
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 1rem;">
+                    <div style="background-color: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); border-radius: 12px; padding: 1.2rem;">
+                        <h4 style="font-family: 'Outfit'; color: #fff; margin-bottom: 0.4rem;">Mobile First Media Queries</h4>
+                        <p style="font-size: 0.88rem; color: var(--text-muted); line-height: 1.5;">Refactor CSS cho Hero section sử dụng Media Queries để ẩn bớt các thành phần trang trí không cần thiết hoặc tự động sắp xếp lại theo chiều dọc trên các viewport dưới 768px.</p>
+                    </div>
+                    <div style="background-color: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); border-radius: 12px; padding: 1.2rem;">
+                        <h4 style="font-family: 'Outfit'; color: #fff; margin-bottom: 0.4rem;">Mobile Drawer (Hamburger menu)</h4>
+                        <p style="font-size: 0.88rem; color: var(--text-muted); line-height: 1.5;">Triển khai một mobile drawer trượt mượt mà cho navigation bar để bảo vệ màn hình không bị tràn ngang.</p>
+                    </div>
+                    <div style="background-color: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); border-radius: 12px; padding: 1.2rem;">
+                        <h4 style="font-family: 'Outfit'; color: #fff; margin-bottom: 0.4rem;">Glassmorphism Blur & Contrast Refinement</h4>
+                        <p style="font-size: 0.88rem; color: var(--text-muted); line-height: 1.5;">Tăng độ mờ (`backdrop-filter: blur(20px)`) hoặc tăng độ đục (`opacity`) của nền modal để cải thiện độ tương phản cho text.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Gallery -->
+            <div class="panel">
+                <div class="panel-title">
+                    <i class="fa-regular fa-images"></i>
+                    <span>UI Automated Test Screenshots</span>
+                </div>
+                <div class="gallery">
+                    <div class="gallery-card">
+                        <div class="gallery-img-container">
+                            <img src="../screenshots/hero_search.png" alt="Hero Search Input">
+                        </div>
+                        <div class="gallery-desc">
+                            <div class="gallery-title">Test Case 1: Hero Search Input</div>
+                            <div class="gallery-text">Ô tìm kiếm hoạt động bình thường trên desktop.</div>
+                        </div>
+                    </div>
+                    <div class="gallery-card">
+                        <div class="gallery-img-container">
+                            <img src="../screenshots/import_modal.png" alt="Data Import Modal">
+                        </div>
+                        <div class="gallery-desc">
+                            <div class="gallery-title">Test Case 2: Data Import Modal</div>
+                            <div class="gallery-text">Modal hiển thị với style glassmorphism hiện đại.</div>
+                        </div>
+                    </div>
+                    <div class="gallery-card">
+                        <div class="gallery-img-container" style="border: 2px dashed rgba(239, 68, 68, 0.4);">
+                            <img src="../screenshots/mobile_layout.png" alt="Mobile Layout Failure">
+                            <div style="position: absolute; top: 10px; right: 10px; background-color: var(--danger); color: #fff; padding: 0.25rem 0.5rem; font-size: 0.75rem; border-radius: 4px; font-weight: bold;">FAILED</div>
+                        </div>
+                        <div class="gallery-desc">
+                            <div class="gallery-title">Test Case 3: Responsiveness</div>
+                            <div class="gallery-text">Giao diện bị vỡ hoàn toàn trên thiết bị di động.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tab Switch Script & Chart.js Config -->
+    <script>
+        function switchTab(tabId, el) {
+            // Hide all tab sections
+            document.querySelectorAll('.tab-section').forEach(section => {
+                section.classList.remove('active');
+            });
+            // Remove active class from all links
+            document.querySelectorAll('.nav-link').forEach(link => {
+                link.classList.remove('active');
+            });
+            
+            // Show target section & activate link
+            document.getElementById(tabId).classList.add('active');
+            el.classList.add('active');
+        }
+
+        // Initialize Chart.js
+        window.addEventListener('DOMContentLoaded', () => {
+            const ctx = document.getElementById('apiChart').getContext('2d');
+            new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Passed', 'Failed'],
+                    datasets: [{
+                        data: [21, 2],
+                        backgroundColor: [
+                            '#10b981', // green
+                            '#ef4444'  // red
+                        ],
+                        borderColor: '#0b0f19',
+                        borderWidth: 3,
+                        hoverOffset: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: {
+                                color: '#f3f4f6',
+                                font: {
+                                    family: 'Inter',
+                                    size: 12
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        });
+    </script>
+</body>
+</html>
