@@ -1145,10 +1145,10 @@ button {
   justify-content: space-between;
   align-items: center;
   width: 100%;
-  max-width: 1000px;
+  max-width: 1250px;
   background: rgba(12, 18, 34, 0.65);
   backdrop-filter: blur(16px) saturate(140%);
-  padding: 12px 28px;
+  padding: 12px 32px;
   border-radius: 9999px;
   border: 1px solid rgba(148, 163, 184, 0.2);
   box-shadow: 0 12px 30px rgba(5, 8, 18, 0.45);
@@ -1198,7 +1198,7 @@ button {
 .hero-menu {
   display: flex;
   list-style: none;
-  gap: 32px;
+  gap: 24px;
 }
 
 .hero-menu li a {
@@ -4010,7 +4010,8 @@ button {
 .lang-toggle-btn:active {
   transform: scale(0.96);
 }
-
+
+
 
 /* Connection Instructions Panel Styling */
 .modal-instructions-area {
@@ -4303,3 +4304,71 @@ button {
   border-radius: 50%;
   animation: spin 0.6s linear infinite;
 }
+
+/* Welcome Card Landing Style */
+.hero-welcome-card {
+  width: 100%;
+  max-width: 600px;
+  margin: 20px auto 0;
+  padding: 16px 20px;
+  background: transparent;
+  backdrop-filter: none;
+  border: none;
+  box-shadow: none;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+
+.hero-welcome-desc {
+  font-family: var(--font-inter), sans-serif;
+  font-size: 15px;
+  line-height: 1.7;
+  color: #94a3b8;
+  margin: 0;
+}
+
+.hero-welcome-btn {
+  background: linear-gradient(135deg, #4f83ff, #22d3ee);
+  color: #ffffff;
+  padding: 14px 36px;
+  border-radius: 50px;
+  font-family: var(--font-inter), sans-serif;
+  font-weight: 600;
+  font-size: 15px;
+  border: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  box-shadow: 0 10px 25px rgba(79, 131, 255, 0.3);
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.hero-welcome-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 30px rgba(79, 131, 255, 0.45), 0 0 15px rgba(34, 211, 238, 0.3);
+}
+
+.hero-welcome-btn:active {
+  transform: translateY(0);
+}
+
+.hero-welcome-btn .arrow-icon {
+  font-size: 18px;
+  transition: transform 0.2s ease;
+}
+
+.hero-welcome-btn:hover .arrow-icon {
+  transform: translateX(4px);
+}
+
+.hero-welcome-hint {
+  font-family: var(--font-inter), sans-serif;
+  font-size: 12px;
+  color: rgba(148, 163, 184, 0.5);
+  margin-top: 4px;
+}
+
