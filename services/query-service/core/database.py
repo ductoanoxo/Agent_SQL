@@ -410,15 +410,21 @@ class DatabaseManager:
             if not is_srv and connection_params.get('port'):
                 uri += f":{connection_params['port']}"
             
-        db_name = connection_params.get('database_name')
-        if not db_name or db_name == 'default':
+        conn_db_name = connection_params.get('database_name')
+        if not conn_db_name or conn_db_name == 'default':
             if connection_params.get("connection_string"):
                 from urllib.parse import urlparse
                 parsed = urlparse(connection_params["connection_string"])
-                db_name = parsed.path.lstrip("/").split("?")[0]
-            if not db_name or db_name == 'default':
-                db_name = 'test'
-            
+                conn_db_name = parsed.path.lstrip("/").split("?")[0]
+                
+        # If the connection did not specify a DB, the schema generated models as `db_name.collection_name`
+        if not conn_db_name and "." in collection_name:
+            parts = collection_name.split(".", 1)
+            db_name = parts[0]
+            collection_name = parts[1]
+        else:
+            db_name = conn_db_name or "test"
+
         if not uri.startswith("mongodb://") and not uri.startswith("mongodb+srv://"):
             uri = "mongodb://" + uri
             

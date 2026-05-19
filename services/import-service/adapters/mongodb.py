@@ -141,47 +141,59 @@ class MongoDBAdapter(BaseAdapter):
     def generate_mdl(self) -> Dict[str, Any]:
         """Generate a WrenAI MDL Manifest from MongoDB collections."""
         models = []
-        db_name = self._database or "test"
-        db = self._client[db_name]
         
-        # Chỉ lấy các collection do người dùng tạo (bỏ qua system.namespaces...)
-        collections = sorted([c for c in db.list_collection_names() if not c.startswith("system.")])
-        
-        for coll_name in collections:
-            sample = db[coll_name].find_one()
-            columns = []
-            
-            if sample:
-                # Sử dụng hàm _flatten_doc có sẵn để làm phẳng các document lồng nhau
-                flat = _flatten_doc(sample)
-                for k, v in flat.items():
+        if self._database:
+            db_names = [self._database]
+        else:
+            try:
+                db_names = [d for d in self._client.list_database_names() if d not in _SYSTEM_DBS]
+            except Exception:
+                db_names = ["test"]
+                
+        for db_name in db_names:
+            db = self._client[db_name]
+            try:
+                collections = sorted([c for c in db.list_collection_names() if not c.startswith("system.")])
+            except Exception:
+                continue
+                
+            for coll_name in collections:
+                sample = db[coll_name].find_one()
+                columns = []
+                
+                if sample:
+                    # Sử dụng hàm _flatten_doc có sẵn để làm phẳng các document lồng nhau
+                    flat = _flatten_doc(sample)
+                    for k, v in flat.items():
+                        columns.append({
+                            "name": k,
+                            "type": type(v).__name__.upper(),
+                            "is_calculated": False
+                        })
+                else:
+                    # Dự phòng cho collection trống
                     columns.append({
-                        "name": k,
-                        "type": type(v).__name__.upper(),
+                        "name": "_id",
+                        "type": "OBJECTID",
                         "is_calculated": False
                     })
-            else:
-                # Dự phòng cho collection trống
-                columns.append({
-                    "name": "_id",
-                    "type": "OBJECTID",
-                    "is_calculated": False
+                    
+                model_name = f"{db_name}.{coll_name}" if not self._database else coll_name
+                
+                models.append({
+                    "name": model_name,
+                    "table_reference": {
+                        "catalog": "mongodb",
+                        "schema": db_name,
+                        "table": coll_name
+                    },
+                    "columns": columns,
+                    "primary_key": "_id"
                 })
                 
-            models.append({
-                "name": coll_name,
-                "table_reference": {
-                    "catalog": "mongodb",
-                    "schema": db_name,
-                    "table": coll_name
-                },
-                "columns": columns,
-                "primary_key": "_id"
-            })
-            
         return {
             "catalog": "mongodb",
-            "schema": db_name,
+            "schema": self._database or "test",
             "data_source": "MONGODB",
             "models": models,
             "relationships": [] # MongoDB không có khóa ngoại chuẩn
