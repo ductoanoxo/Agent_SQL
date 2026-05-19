@@ -270,12 +270,20 @@ class DatabaseManager:
         if uri:
             pass
         else:
-            enc_user = urllib.parse.quote_plus(connection_params.get("username", ""))
-            enc_pass = urllib.parse.quote_plus(connection_params.get("password", ""))
+            auth_part = ""
+            username = connection_params.get("username")
+            password = connection_params.get("password")
+            if username and password:
+                enc_user = urllib.parse.quote_plus(username)
+                enc_pass = urllib.parse.quote_plus(password)
+                auth_part = f"{enc_user}:{enc_pass}@"
+            elif username:
+                enc_user = urllib.parse.quote_plus(username)
+                auth_part = f"{enc_user}@"
             
             is_srv = "mongodb.net" in connection_params.get('host', '')
             protocol = "mongodb+srv" if is_srv else "mongodb"
-            uri = f"{protocol}://{enc_user}:{enc_pass}@{connection_params.get('host', 'localhost')}"
+            uri = f"{protocol}://{auth_part}{connection_params.get('host', 'localhost')}"
             if not is_srv and connection_params.get('port'):
                 uri += f":{connection_params['port']}"
             
@@ -295,8 +303,15 @@ class DatabaseManager:
             # Ensure protocol is present
             uri = "mongodb://" + uri
             
-        # For Atlas, authSource=admin is common, but the actual data is in db_name
-        uri += "?retryWrites=true&w=majority&authSource=admin"
+        uri = uri.rstrip("?").rstrip("/")
+        proto_end = uri.find("://")
+        has_path_slash = "/" in uri[proto_end + 3:]
+        if "?" in uri:
+            uri += "&retryWrites=true&w=majority&authSource=admin"
+        else:
+            if not has_path_slash:
+                uri += "/"
+            uri += "?retryWrites=true&w=majority&authSource=admin"
 
         client = pymongo.MongoClient(uri, serverSelectionTimeoutMS=5000)
         try:
@@ -378,12 +393,20 @@ class DatabaseManager:
         if uri:
             pass
         else:
-            enc_user = urllib.parse.quote_plus(connection_params.get("username", ""))
-            enc_pass = urllib.parse.quote_plus(connection_params.get("password", ""))
+            auth_part = ""
+            username = connection_params.get("username")
+            password = connection_params.get("password")
+            if username and password:
+                enc_user = urllib.parse.quote_plus(username)
+                enc_pass = urllib.parse.quote_plus(password)
+                auth_part = f"{enc_user}:{enc_pass}@"
+            elif username:
+                enc_user = urllib.parse.quote_plus(username)
+                auth_part = f"{enc_user}@"
             
             is_srv = "mongodb.net" in connection_params.get('host', '')
             protocol = "mongodb+srv" if is_srv else "mongodb"
-            uri = f"{protocol}://{enc_user}:{enc_pass}@{connection_params.get('host', 'localhost')}"
+            uri = f"{protocol}://{auth_part}{connection_params.get('host', 'localhost')}"
             if not is_srv and connection_params.get('port'):
                 uri += f":{connection_params['port']}"
             
@@ -399,7 +422,15 @@ class DatabaseManager:
         if not uri.startswith("mongodb://") and not uri.startswith("mongodb+srv://"):
             uri = "mongodb://" + uri
             
-        uri += "?retryWrites=true&w=majority&authSource=admin"
+        uri = uri.rstrip("?").rstrip("/")
+        proto_end = uri.find("://")
+        has_path_slash = "/" in uri[proto_end + 3:]
+        if "?" in uri:
+            uri += "&retryWrites=true&w=majority&authSource=admin"
+        else:
+            if not has_path_slash:
+                uri += "/"
+            uri += "?retryWrites=true&w=majority&authSource=admin"
 
         # 3. Execute
         max_rows = self._settings.QUERY_MAX_ROWS

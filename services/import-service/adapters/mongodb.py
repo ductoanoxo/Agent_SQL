@@ -138,5 +138,54 @@ class MongoDBAdapter(BaseAdapter):
         rows = [{k: doc.get(k) for k in all_keys} for doc in flat_docs]
         return {"columns": all_keys, "rows": rows}
 
+    def generate_mdl(self) -> Dict[str, Any]:
+        """Generate a WrenAI MDL Manifest from MongoDB collections."""
+        models = []
+        db_name = self._database or "test"
+        db = self._client[db_name]
+        
+        # Chỉ lấy các collection do người dùng tạo (bỏ qua system.namespaces...)
+        collections = sorted([c for c in db.list_collection_names() if not c.startswith("system.")])
+        
+        for coll_name in collections:
+            sample = db[coll_name].find_one()
+            columns = []
+            
+            if sample:
+                # Sử dụng hàm _flatten_doc có sẵn để làm phẳng các document lồng nhau
+                flat = _flatten_doc(sample)
+                for k, v in flat.items():
+                    columns.append({
+                        "name": k,
+                        "type": type(v).__name__.upper(),
+                        "is_calculated": False
+                    })
+            else:
+                # Dự phòng cho collection trống
+                columns.append({
+                    "name": "_id",
+                    "type": "OBJECTID",
+                    "is_calculated": False
+                })
+                
+            models.append({
+                "name": coll_name,
+                "table_reference": {
+                    "catalog": "mongodb",
+                    "schema": db_name,
+                    "table": coll_name
+                },
+                "columns": columns,
+                "primary_key": "_id"
+            })
+            
+        return {
+            "catalog": "mongodb",
+            "schema": db_name,
+            "data_source": "MONGODB",
+            "models": models,
+            "relationships": [] # MongoDB không có khóa ngoại chuẩn
+        }
+
     def close(self):
         self._client.close()

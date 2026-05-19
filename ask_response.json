@@ -1,0 +1,77 @@
+{
+  "success": true,
+  "sql_query": "{\"collection\":\"orders\",\"pipeline\":[{\"$group\":{\"_id\":null,\"total_revenue\":{\"$sum\":\"$total_amount\"}}},{\"$limit\":100}]}",
+  "explanation": "The generated JSON is valid and correctly calculates the total revenue from all orders.",
+  "data": {
+    "columns": [
+      "total_revenue",
+      "_id"
+    ],
+    "rows": [
+      {
+        "_id": null,
+        "total_revenue": 1999.98
+      }
+    ],
+    "row_count": 1
+  },
+  "metadata": {
+    "correlation_id": "c9d3ffbf-7899-4e9e-bdd3-9128dfeddc31",
+    "selected_tables": [
+      "orders"
+    ],
+    "intermediate_steps": [
+      {
+        "agent": "Gatekeeper Agent",
+        "input_summary": "User query: 'Tính tổng doanh thu của tất cả các đơn hàng'",
+        "output_summary": "Is clear: True | Reason: none",
+        "raw_output": {
+          "is_clear": true,
+          "ambiguity_reason": "none",
+          "clarification_suggestions": []
+        }
+      },
+      {
+        "agent": "Architect Agent",
+        "input_summary": "User query: 'Tính tổng doanh thu của tất cả các đơn hàng'",
+        "output_summary": "Intent: Calculate total revenue from all orders | Tables: ['orders']",
+        "raw_output": {
+          "intent": "Calculate total revenue from all orders",
+          "selected_tables": [
+            "orders"
+          ],
+          "join_needed": false,
+          "aggregation": "aggregate",
+          "query_plan": "1. Use the 'orders' collection. 2. Group by null to aggregate all documents. 3. Sum the 'total_amount' field to get the total revenue."
+        }
+      },
+      {
+        "agent": "Generator Agent",
+        "input_summary": "Query + Architect plan for tables: ['orders']",
+        "output_summary": "Generated MQL: {\"collection\":\"orders\",\"pipeline\":[{\"$group\":{\"_id\":null,\"total_revenue\":{\"$sum\"...",
+        "raw_output": {
+          "sql_query": "{\"collection\":\"orders\",\"pipeline\":[{\"$group\":{\"_id\":null,\"total_revenue\":{\"$sum\":\"$total_amount\"}}},{\"$limit\":100}]}",
+          "explanation": "Truy vấn này tính tổng doanh thu từ tất cả các đơn hàng bằng cách nhóm tất cả các tài liệu lại với nhau và cộng tổng trường 'total_amount'."
+        }
+      },
+      {
+        "agent": "Validator Agent",
+        "input_summary": "Query to validate: {\"collection\":\"orders\",\"pipeline\":[{\"$group\":{\"_id\":null,\"total_revenue\":{\"$sum\"...",
+        "output_summary": "Valid: True, Safe: True",
+        "raw_output": {
+          "is_valid": true,
+          "is_safe": true,
+          "issues": [],
+          "suggestions": [],
+          "safety_check": {
+            "no_modifications": true,
+            "no_javascript": true,
+            "no_system_collections": true
+          }
+        }
+      }
+    ],
+    "timestamp": "2026-05-19T11:16:14.936667+00:00"
+  },
+  "error": null
+}

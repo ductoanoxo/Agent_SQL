@@ -25,7 +25,38 @@ class QueryService:
 
     def execute(self, sql: str, connection_params: dict | None = None) -> QueryResult:
         active = connection_params if connection_params else get_active_connection()
+        if not active:
+            return QueryResult(
+                success=False,
+                error="No active dataset selected. Please import or select a data source before running queries.",
+            )
+
+        db_type = active.get("db_type", "")
         
+        # MongoDB Execution Routing
+        if db_type == "mongodb":
+            try:
+                # Validate the query structure is a valid MQL JSON payload
+                mql = json.loads(sql)
+                if not mql.get("collection"):
+                    return QueryResult(success=False, error="MongoDB query JSON must contain a 'collection' field.")
+                
+                start = time.perf_counter()
+                result = db_manager.execute_mongodb_query(sql, active)
+                duration_ms = int((time.perf_counter() - start) * 1000)
+                
+                return QueryResult(
+                    columns=result["columns"],
+                    rows=result["rows"],
+                    row_count=result["row_count"],
+                    duration_ms=duration_ms,
+                    truncated=result.get("truncated", False),
+                    success=True,
+                )
+            except Exception as e:
+                logger.exception("MongoDB query error")
+                return QueryResult(success=False, error=str(e))
+
         # 1. Semantic Translation (skip for file/duckdb — those use storage/DuckDB execution, not a SQL server)
         db_type_active = active.get("db_type", "") if active else ""
         mdl_manifest = active.get("mdl_manifest") if active else None
@@ -39,21 +70,21 @@ class QueryService:
                 manifest_json = json.dumps(formatted_manifest)
                 mdl_base64 = base64.b64encode(manifest_json.encode('utf-8')).decode('utf-8')
                 _WREN_TYPE_MAP = {"FILE": "DUCKDB", "SUPABASE": "POSTGRES"}
-                db_type = active.get("db_type", "POSTGRES").upper()
-                db_type = _WREN_TYPE_MAP.get(db_type, db_type)
-                ctx = SessionContext(mdl_base64=mdl_base64, data_source=db_type)
+                db_type_upper = db_type_active.upper()
+                db_type_upper = _WREN_TYPE_MAP.get(db_type_upper, db_type_upper)
+                ctx = SessionContext(mdl_base64=mdl_base64, data_source=db_type_upper)
                 dialect_sql = ctx.transform_sql(sql)
                 # MySQL doesn't support NULLS FIRST/LAST — strip them
-                if db_type == "MYSQL":
+                if db_type_upper == "MYSQL":
                     dialect_sql = re.sub(r'\s+NULLS\s+(FIRST|LAST)', '', dialect_sql, flags=re.IGNORECASE)
                 
                 # Patch PostgreSQL date/time dialect bugs injected by wren_core Rust engine
-                if "POSTGRES" in db_type:
+                if "POSTGRES" in db_type_upper:
                     dialect_sql = re.sub(r'\bcurrent_date\(\)', 'CURRENT_DATE', dialect_sql, flags=re.IGNORECASE)
                     dialect_sql = re.sub(r'\bcurrent_timestamp\(\)', 'CURRENT_TIMESTAMP', dialect_sql, flags=re.IGNORECASE)
                     dialect_sql = re.sub(r'\bINTERVAL\s+(\d+)\s+(\w+)\b', r"INTERVAL '\1 \2'", dialect_sql, flags=re.IGNORECASE)
                     
-                logger.info(f"Translated Semantic SQL to {db_type} Dialect: {dialect_sql}")
+                logger.info(f"Translated Semantic SQL to {db_type_upper} Dialect: {dialect_sql}")
                 sql = dialect_sql
             except Exception as e:
                 logger.warning(f"Semantic translation failed, falling back to direct SQL: {e}")
