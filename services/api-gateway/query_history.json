@@ -5194,5 +5194,29 @@
     "row_count": 0,
     "duration_ms": 0,
     "source": "ai"
+  },
+  {
+    "id": 434,
+    "timestamp": "2026-05-19T16:08:12.973222+00:00",
+    "question": "cho tui doanh thu th\u00e1ng n\u00e0y",
+    "sql_query": "SELECT SUM(orders.total_amount) AS total_revenue FROM orders JOIN order_items ON order_items.order_id = orders.id WHERE DATE_TRUNC('month', orders.order_date) = CURRENT_DATE",
+    "sql_original": null,
+    "explanation": "The query calculates the total revenue from orders in the current month by summing the total amount from the orders table, considering only the orders placed in this month.",
+    "success": true,
+    "row_count": 1,
+    "duration_ms": 0,
+    "source": "ai"
+  },
+  {
+    "id": 435,
+    "timestamp": "2026-05-19T16:08:31.161370+00:00",
+    "question": "cho tui doanh thu th\u00e1ng 4 n\u0103m 2024",
+    "sql_query": "SELECT SUM(orders.total_amount) AS total_revenue FROM orders JOIN order_items ON order_items.order_id = orders.id WHERE orders.order_date >= '2024-04-01' AND orders.order_date < '2024-05-01'",
+    "sql_original": null,
+    "explanation": "Ch\u00e0o b\u1ea1n! Truy v\u1ea5n n\u00e0y s\u1ebd t\u00ednh t\u1ed5ng doanh thu t\u1eeb c\u00e1c \u0111\u01a1n h\u00e0ng trong th\u00e1ng 4 n\u0103m 2024. N\u00f3 s\u1ebd l\u1ea5y t\u1ed5ng s\u1ed1 ti\u1ec1n t\u1eeb b\u1ea3ng \u0111\u01a1n h\u00e0ng v\u00e0 b\u1ea3ng m\u1ee5c \u0111\u01a1n h\u00e0ng, ch\u1ec9 bao g\u1ed3m nh\u1eefng \u0111\u01a1n h\u00e0ng \u0111\u01b0\u1ee3c \u0111\u1eb7t trong kho\u1ea3ng th\u1eddi gian t\u1eeb ng\u00e0y 1 th\u00e1ng 4 \u0111\u1ebfn ng\u00e0y 30 th\u00e1ng 4 n\u0103m 2024.",
+    "success": true,
+    "row_count": 1,
+    "duration_ms": 0,
+    "source": "ai"
   }
 ]
