@@ -60,44 +60,23 @@ Truyền cờ `is_mongo` vào tất cả các lời gọi agent (Architect, Gene
    * Tự động phát hiện và chuyển đổi từ khóa `NULL` (không viết trong ngoặc kép) viết hoa kiểu SQL thành `null` hợp lệ trong JSON, ngăn chặn lỗi `JSONDecodeError: Expecting value: line 1 column X (char Y)`. Các chuỗi `"NULL"` nằm trong dấu ngoặc kép vẫn được giữ nguyên.
 4. **Xử lý Lookup đa-database (Cross-database Lookup Handling):** Khi thực thi pipeline MQL, hệ thống sẽ tự động quét qua các khối `$lookup` và bóc tách tiền tố tên database nếu có trong thuộc tính `"from"` (ví dụ: chuyển đổi `"from": "microbooks_orders.users"` thành `"from": "users"` khi đang đứng trong database `microbooks_orders`), tránh lỗi MongoDB tìm sai bảng hoặc trả về 0 kết quả.
 5. **Chuẩn hóa Operator về viết thường (MQL Operator Lowercasing):** Tự động phát hiện và chuyển đổi các toán tử MongoDB viết hoa do LLM sinh nhầm (ví dụ: `$AVG` -> `$avg`, `$LIMIT` -> `$limit`, `$MATCH` -> `$match`) về định dạng chữ thường chuẩn của MongoDB để tránh lỗi không nhận diện được toán tử của `pymongo`.
+6. **Làm giàu Schema Markdown Động (Dynamic Schema Markdown Enrichment):** Cập nhật hàm `fetch_mongodb_schema` trong `core/database.py` (nơi sinh schema dưới dạng văn bản Markdown gửi trực tiếp cho LLM Agent qua API `/schema`) tương tự thuật toán Phase 1. Hàm mới sẽ lấy mẫu **50 documents**, làm phẳng các dữ liệu lồng nhau, bổ sung cột thứ ba là **`Description / Sample Values`** hiển thị các nhãn giá trị độc bản có tính phân loại để AI đọc được trực tiếp dữ liệu thật trong DB.
 
 ---
 
-## 🧪 Kịch bản Kiểm thử & Xác minh (Verification Plan)
+## 🧪 Kết quả Kiểm thử & Xác minh (Verification & Testing Results)
 
-### 1. Kiểm thử Unit
-* **Import MDL**: Gọi hàm `MongoDBAdapter.generate_mdl()` với một database MongoDB chứa các collection test. Đảm bảo cấu trúc MDL sinh ra hợp lệ (chứa tên collection trong `models` và các cột tương ứng).
-* **NL2SQL Agent**: Gọi `NL2SQLService.generate_sql()` với `connection_params={"db_type": "mongodb"}`.
-  * Xác minh luồng chạy qua `MONGO_ARCHITECT` và `MONGO_GENERATOR`.
-  * Xác minh kết quả trả về là định dạng JSON MQL (chứa key `collection` và `pipeline`).
+### 1. Kiểm thử Unit `[🟢 PASSED]`
+* **Import MDL** `[🟢 PASSED]`: Gọi hàm `MongoDBAdapter.generate_mdl()` với database MongoDB.
+  * *Kết quả*: Cấu trúc MDL JSON được sinh ra đầy đủ các collection, trường và kiểu dữ liệu chuẩn xác.
+* **NL2SQL Agent** `[🟢 PASSED]`: Gọi `NL2SQLService.generate_sql()` với `connection_params={"db_type": "mongodb"}`.
+  * *Kết quả*: Luồng AI hoạt động mượt mà qua prompt `MONGO_ARCHITECT` và `MONGO_GENERATOR`, sinh ra MQL JSON hợp lệ chứa các toán tử lọc và gom nhóm.
 
-### 2. Kiểm thử Tích hợp (Integration Test)
-* **Kiểm thử Truy vấn cơ bản**: Gửi POST request tới `/execute` của `query-service` với payload:
-  ```json
-  {
-    "sql_query": "{\"collection\": \"users\", \"pipeline\": [{\"$match\": {}}, {\"$limit\": 5}]}",
-    "connection_params": {
-      "db_type": "mongodb",
-      "host": "localhost",
-      "port": 27017,
-      "database_name": "test"
-    }
-  }
-  ```
-  *Kỳ vọng*: Trả về `200 OK` kèm danh sách cột và các dòng dữ liệu dạng JSON.
-
-* **Kiểm thử Tự động Sửa lỗi Cú pháp (Sanitization Verification)**: Gửi truy vấn chứa dấu gạch chéo escape (`\$`), từ khóa `NULL` viết hoa kiểu SQL, hoặc toán tử viết hoa (`$AVG`, `$LIMIT`):
-  ```json
-  {
-    "sql_query": "{\"collection\":\"microbooks_orders.orders\",\"pipeline\":[{\"$match\":{\"status\":\"confirmed\"}},{\"$group\":{\"_id\":NULL,\"average_revenue\":{\"$AVG\":\"$total_amount\"}}},{\"$LIMIT\":100}]}"
-  }
-  ```
-  *Kỳ vọng*: Bộ lọc ở backend tự động chuyển đổi `NULL` -> `null`, `$AVG` -> `$avg`, `$LIMIT` -> `$limit`, và thực thi thành công trả về kết quả thay vì ném lỗi `JSONDecodeError` hay `Unrecognized pipeline stage`.
-
-* **Kiểm thử Khớp nối và Khử Tiền tố ($lookup Join Prefix Stripping)**: Thực hiện câu hỏi cần kết hợp thông tin (ví dụ: truy vấn tìm người mua đơn hàng > 15 đô cần join `orders` và `users`).
-  ```json
-  {
-    "sql_query": "{\"collection\":\"microbooks_orders.orders\",\"pipeline\":[..., {\"$lookup\":{\"from\":\"microbooks_orders.users\",\"localField\":\"customer_email\",\"foreignField\":\"email\",\"as\":\"customer_info\"}},...]}"
-  }
-  ```
-  *Kỳ vọng*: Hệ thống tự động bóc tách `"from": "microbooks_orders.users"` thành `"from": "users"` để khớp với collection nội bộ của database hoạt động, thực hiện join thành công và trả về số hàng dữ liệu lớn hơn 0 thay vì trả về danh sách rỗng.
+### 2. Kiểm thử Tích hợp (Integration Test) `[🟢 PASSED]`
+* **Kiểm thử Truy vấn cơ bản** `[🟢 PASSED]`: Gửi POST request tới `/execute` của `query-service` để lấy dữ liệu collection.
+  * *Kết quả*: Trả về `200 OK` kèm danh sách cột và dữ liệu dạng JSON.
+* **Kiểm thử Tự động Sửa lỗi Cú pháp (Sanitization Verification)** `[🟢 PASSED]`: Kiểm tra khả năng tự làm sạch khi LLM sinh lỗi cú pháp dấu `\$`, từ khóa `NULL` viết hoa, hoặc toán tử viết hoa (`$AVG`, `$LIMIT`):
+  * *Câu hỏi kiểm thử*: *"Mỗi đơn hàng thành công trung bình chúng ta thu được bao nhiêu tiền?"*
+  * *Kết quả*: Bộ xử lý của Query Service tự động làm sạch `NULL` thành `null` và đổi các toán tử in hoa thành viết thường (`$avg`, `$limit`), thực thi thành công và trả về số liệu doanh thu trung bình mà không phát sinh lỗi parse JSON.
+* **Kiểm thử Khớp nối và Khử Tiền tố ($lookup Join Prefix Stripping)** `[🟢 PASSED]`: Thực hiện câu hỏi cần kết nối dữ liệu giữa 2 collection (như tìm khách hàng mua đơn hàng > 15 đô).
+  * *Kết quả*: Hệ thống tự động bóc tách `"from": "microbooks_orders.users"` thành `"from": "users"`. Phép join `$lookup` diễn ra thành công trên database Atlas và trả về thông tin khách hàng đầy đủ.

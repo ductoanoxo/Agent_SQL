@@ -338,28 +338,71 @@ class DatabaseManager:
             
             for coll_name in user_collections:
                 schema_lines.append(f"### Collection: {coll_name}")
-                schema_lines.append("| Field | Estimated Type |")
-                schema_lines.append("|-------|----------------|")
+                schema_lines.append("| Field | Estimated Type | Description / Sample Values |")
+                schema_lines.append("|-------|----------------|-----------------------------|")
                 
                 try:
-                    # Sample one document to guess types
-                    sample = db[coll_name].find_one()
-                    if sample:
-                        for k, v in sample.items():
-                            type_name = type(v).__name__
-                            if type_name == 'dict': type_name = 'Object'
-                            elif type_name == 'list': type_name = 'Array'
-                            elif type_name == 'ObjectId': type_name = 'ObjectId'
-                            elif type_name == 'str': type_name = 'String'
-                            elif type_name == 'int': type_name = 'Integer'
-                            elif type_name == 'float': type_name = 'Double'
-                            elif type_name == 'datetime': type_name = 'DateTime'
-                            schema_lines.append(f"| {k} | {type_name} |")
+                    # Sample 50 documents to guess types and collect unique values
+                    samples = list(db[coll_name].find().limit(50))
+                    if samples:
+                        def _flatten_doc(d, parent_key='', sep='_'):
+                            items = []
+                            for k, v in d.items():
+                                new_key = f"{parent_key}{sep}{k}" if parent_key else k
+                                if isinstance(v, dict):
+                                    items.extend(_flatten_doc(v, new_key, sep=sep).items())
+                                else:
+                                    items.append((new_key, v))
+                            return dict(items)
+
+                        flat_samples = [_flatten_doc(s) for s in samples]
+                        all_keys = []
+                        seen_keys = set()
+                        for fs in flat_samples:
+                            for key in fs.keys():
+                                if key not in seen_keys:
+                                    all_keys.append(key)
+                                    seen_keys.add(key)
+
+                        for k in all_keys:
+                            first_val = None
+                            unique_vals = set()
+                            for fs in flat_samples:
+                                val = fs.get(k)
+                                if val is not None:
+                                    if first_val is None:
+                                        first_val = val
+                                    if not isinstance(val, str) or len(val) < 50:
+                                        unique_vals.add(val)
+
+                            if first_val is None:
+                                type_name = 'String'
+                            else:
+                                type_name = type(first_val).__name__
+                                if type_name == 'dict': type_name = 'Object'
+                                elif type_name == 'list': type_name = 'Array'
+                                elif type_name == 'ObjectId': type_name = 'ObjectId'
+                                elif type_name == 'str': type_name = 'String'
+                                elif type_name == 'int': type_name = 'Integer'
+                                elif type_name == 'float': type_name = 'Double'
+                                elif type_name == 'datetime': type_name = 'DateTime'
+
+                            comment = ""
+                            if unique_vals:
+                                if type_name == 'String' and len(unique_vals) <= 6:
+                                    comment = f"Sample values: {', '.join(sorted(map(str, unique_vals)))}"
+                                else:
+                                    val_str = str(first_val)
+                                    if len(val_str) > 100:
+                                        val_str = val_str[:97] + "..."
+                                    comment = f"Sample value: {val_str}"
+
+                            schema_lines.append(f"| {k} | {type_name} | {comment} |")
                     else:
-                        schema_lines.append("| (empty collection) | |")
+                        schema_lines.append("| (empty collection) | | |")
                 except Exception as e:
                     logger.warning(f"Failed to sample collection {coll_name}: {e}")
-                    schema_lines.append(f"| (error reading fields) | {e} |")
+                    schema_lines.append(f"| (error reading fields) | {e} | |")
                     
                 schema_lines.append("\n")
                 
