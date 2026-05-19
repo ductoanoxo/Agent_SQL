@@ -38,6 +38,14 @@ class QueryService:
             try:
                 # Clean up potential Markdown escapes like \$ or \\$
                 cleaned_sql = sql.replace("\\$", "$").replace("\\\\$", "$")
+                # Clean up unquoted SQL-style NULL (case-insensitive) to null
+                import re
+                cleaned_sql = re.sub(
+                    r'("(?:\\.|[^"\\])*")|\bNULL\b', 
+                    lambda m: m.group(1) if m.group(1) else 'null', 
+                    cleaned_sql, 
+                    flags=re.IGNORECASE
+                )
                 
                 # Validate the query structure is a valid MQL JSON payload
                 mql = json.loads(cleaned_sql)

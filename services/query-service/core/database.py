@@ -380,15 +380,33 @@ class DatabaseManager:
         
         # Clean up potential Markdown escapes like \$ or \\$
         query_string = query_string.replace("\\$", "$").replace("\\\\$", "$")
+        # Clean up unquoted SQL-style NULL (case-insensitive) to null
+        import re
+        query_string = re.sub(
+            r'("(?:\\.|[^"\\])*")|\bNULL\b', 
+            lambda m: m.group(1) if m.group(1) else 'null', 
+            query_string, 
+            flags=re.IGNORECASE
+        )
         
         def _clean_pipeline_references(obj: Any) -> Any:
             if isinstance(obj, dict):
                 new_dict = {}
                 for k, v in obj.items():
-                    if k == "from" and isinstance(v, str) and "." in v:
-                        new_dict[k] = v.split(".", 1)[1]
+                    # Lowercase keys starting with $ (e.g. $AVG -> $avg, $LIMIT -> $limit)
+                    new_key = k.lower() if k.startswith("$") else k
+                    
+                    if new_key == "$lookup" and isinstance(v, dict):
+                        new_lookup = {}
+                        for lookup_k, lookup_v in v.items():
+                            new_lookup_k = lookup_k.lower() if lookup_k.startswith("$") else lookup_k
+                            if new_lookup_k == "from" and isinstance(lookup_v, str) and "." in lookup_v:
+                                new_lookup[new_lookup_k] = lookup_v.split(".", 1)[1]
+                            else:
+                                new_lookup[new_lookup_k] = _clean_pipeline_references(lookup_v)
+                        new_dict[new_key] = new_lookup
                     else:
-                        new_dict[k] = _clean_pipeline_references(v)
+                        new_dict[new_key] = _clean_pipeline_references(v)
                 return new_dict
             elif isinstance(obj, list):
                 return [_clean_pipeline_references(x) for x in obj]

@@ -55,8 +55,11 @@ Truyền cờ `is_mongo` vào tất cả các lời gọi agent (Architect, Gene
 #### [MODIFY] `services/query-service/services/query_service.py` & `core/database.py`
 1. Đảm bảo cờ `db_type_active != "mongodb"` khi gọi `SessionContext` của `wren-core-py` để tránh dịch Semantic SQL lỗi.
 2. Thêm nhánh riêng biệt để thực thi và validate JSON MQL đối với kết nối MongoDB thông qua hàm `_exec_mongodb` chuyên dụng. Hàm này sẽ xác thực cấu trúc JSON và sử dụng `pymongo` (trong `database.py`) để chạy pipeline.
-3. **Làm sạch cú pháp truy vấn (Query String Sanitization):** Tự động phát hiện và loại bỏ các ký tự escape dấu đô-la (`\$` hoặc `\\$`) do LLM sinh ra khi bọc ký tự đặc biệt trong Markdown, giải quyết triệt để lỗi `JSONDecodeError: Invalid \escape` khi backend parse JSON.
+3. **Làm sạch cú pháp truy vấn (Query String Sanitization):** 
+   * Tự động loại bỏ các ký tự escape dấu đô-la (`\$` hoặc `\\$`) do LLM sinh ra trong Markdown, giải quyết lỗi `JSONDecodeError: Invalid \escape`.
+   * Tự động phát hiện và chuyển đổi từ khóa `NULL` (không viết trong ngoặc kép) viết hoa kiểu SQL thành `null` hợp lệ trong JSON, ngăn chặn lỗi `JSONDecodeError: Expecting value: line 1 column X (char Y)`. Các chuỗi `"NULL"` nằm trong dấu ngoặc kép vẫn được giữ nguyên.
 4. **Xử lý Lookup đa-database (Cross-database Lookup Handling):** Khi thực thi pipeline MQL, hệ thống sẽ tự động quét qua các khối `$lookup` và bóc tách tiền tố tên database nếu có trong thuộc tính `"from"` (ví dụ: chuyển đổi `"from": "microbooks_orders.users"` thành `"from": "users"` khi đang đứng trong database `microbooks_orders`), tránh lỗi MongoDB tìm sai bảng hoặc trả về 0 kết quả.
+5. **Chuẩn hóa Operator về viết thường (MQL Operator Lowercasing):** Tự động phát hiện và chuyển đổi các toán tử MongoDB viết hoa do LLM sinh nhầm (ví dụ: `$AVG` -> `$avg`, `$LIMIT` -> `$limit`, `$MATCH` -> `$match`) về định dạng chữ thường chuẩn của MongoDB để tránh lỗi không nhận diện được toán tử của `pymongo`.
 
 ---
 
