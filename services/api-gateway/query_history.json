@@ -5254,5 +5254,101 @@
     "row_count": 1,
     "duration_ms": 968,
     "source": "manual"
+  },
+  {
+    "id": 439,
+    "timestamp": "2026-05-19T15:45:57.124828+00:00",
+    "question": "M\u1ed7i \u0111\u01a1n h\u00e0ng th\u00e0nh c\u00f4ng trung b\u00ecnh ch\u00fang ta thu \u0111\u01b0\u1ee3c bao nhi\u00eau ti\u1ec1n?",
+    "sql_query": "{\"collection\":\"microbooks_orders.orders\",\"pipeline\":[{\"$match\":{\"status\":\"successful\"}},{\"$group\":{\"_id\":null,\"average_revenue\":{\"$avg\":\"$total_amount\"}}},{\"$project\":{\"_id\":0,\"average_revenue\":1}},{\"$limit\":100}]}",
+    "sql_original": null,
+    "explanation": "The generated JSON is valid and correctly structured for the query.",
+    "success": true,
+    "row_count": 0,
+    "duration_ms": 0,
+    "source": "ai"
+  },
+  {
+    "id": 440,
+    "timestamp": "2026-05-19T15:46:40.433100+00:00",
+    "question": "M\u1ed7i \u0111\u01a1n h\u00e0ng th\u00e0nh c\u00f4ng trung b\u00ecnh ch\u00fang ta thu \u0111\u01b0\u1ee3c bao nhi\u00eau ti\u1ec1n?",
+    "sql_query": "{\"collection\":\"microbooks_orders.orders\",\"pipeline\":[{\"$match\":{\"status\":\"completed\"}},{\"$group\":{\"_id\":null,\"average_revenue\":{\"$avg\":\"$total_amount\"}}},{\"$project\":{\"_id\":0,\"average_revenue\":1}},{\"$limit\":100}]}",
+    "sql_original": "{\"collection\":\"microbooks_orders.orders\",\"pipeline\":[{\"$match\":{\"status\":\"successful\"}},{\"$group\":{\"_id\":null,\"average_revenue\":{\"$avg\":\"$total_amount\"}}},{\"$project\":{\"_id\":0,\"average_revenue\":1}},{\"$limit\":100}]}",
+    "explanation": "",
+    "success": true,
+    "row_count": 0,
+    "duration_ms": 907,
+    "source": "manual"
+  },
+  {
+    "id": 441,
+    "timestamp": "2026-05-19T15:47:20.110170+00:00",
+    "question": "M\u1ed7i \u0111\u01a1n h\u00e0ng th\u00e0nh c\u00f4ng trung b\u00ecnh ch\u00fang ta thu \u0111\u01b0\u1ee3c bao nhi\u00eau ti\u1ec1n?",
+    "sql_query": "{\"collection\":\"microbooks_orders.orders\",\"pipeline\":[{\"$match\":{\"status\":\"confirmed\"}},{\"$group\":{\"_id\":NULL,\"average_revenue\":{\"$AVG\":\"$total_amount\"}}},{\"$project\":{\"_id\":0,\"average_revenue\":1}},{\"$LIMIT\":100}]}",
+    "sql_original": "{\"collection\":\"microbooks_orders.orders\",\"pipeline\":[{\"$match\":{\"status\":\"successful\"}},{\"$group\":{\"_id\":null,\"average_revenue\":{\"$avg\":\"$total_amount\"}}},{\"$project\":{\"_id\":0,\"average_revenue\":1}},{\"$limit\":100}]}",
+    "explanation": "",
+    "success": false,
+    "row_count": 0,
+    "duration_ms": 0,
+    "source": "manual"
+  },
+  {
+    "id": 442,
+    "timestamp": "2026-05-19T15:47:47.474230+00:00",
+    "question": "M\u1ed7i \u0111\u01a1n h\u00e0ng th\u00e0nh c\u00f4ng trung b\u00ecnh ch\u00fang ta thu \u0111\u01b0\u1ee3c bao nhi\u00eau ti\u1ec1n?",
+    "sql_query": "{\"collection\":\"microbooks_orders.orders\",\"pipeline\":[{\"$match\":{\"status\":\"successful\"}},{\"$group\":{\"_id\":null,\"average_revenue\":{\"$avg\":\"$total_amount\"}}},{\"$limit\":100}]}",
+    "sql_original": null,
+    "explanation": "The generated JSON is valid and correctly calculates the average revenue from successful orders.",
+    "success": true,
+    "row_count": 0,
+    "duration_ms": 0,
+    "source": "ai"
+  },
+  {
+    "id": 443,
+    "timestamp": "2026-05-19T15:47:55.769402+00:00",
+    "question": "M\u1ed7i \u0111\u01a1n h\u00e0ng th\u00e0nh c\u00f4ng trung b\u00ecnh ch\u00fang ta thu \u0111\u01b0\u1ee3c bao nhi\u00eau ti\u1ec1n?",
+    "sql_query": "{\"collection\":\"microbooks_orders.orders\",\"pipeline\":[{\"$match\":{\"status\":\"comfirmed\"}},{\"$group\":{\"_id\":NULL,\"average_revenue\":{\"$AVG\":\"$total_amount\"}}},{\"$LIMIT\":100}]}",
+    "sql_original": "{\"collection\":\"microbooks_orders.orders\",\"pipeline\":[{\"$match\":{\"status\":\"successful\"}},{\"$group\":{\"_id\":null,\"average_revenue\":{\"$avg\":\"$total_amount\"}}},{\"$limit\":100}]}",
+    "explanation": "",
+    "success": false,
+    "row_count": 0,
+    "duration_ms": 0,
+    "source": "manual"
+  },
+  {
+    "id": 444,
+    "timestamp": "2026-05-19T15:48:01.930138+00:00",
+    "question": "M\u1ed7i \u0111\u01a1n h\u00e0ng th\u00e0nh c\u00f4ng trung b\u00ecnh ch\u00fang ta thu \u0111\u01b0\u1ee3c bao nhi\u00eau ti\u1ec1n?",
+    "sql_query": "{\"collection\":\"microbooks_orders.orders\",\"pipeline\":[{\"$match\":{\"status\":\"confirmed\"}},{\"$group\":{\"_id\":NULL,\"average_revenue\":{\"$AVG\":\"$total_amount\"}}},{\"$LIMIT\":100}]}",
+    "sql_original": "{\"collection\":\"microbooks_orders.orders\",\"pipeline\":[{\"$match\":{\"status\":\"successful\"}},{\"$group\":{\"_id\":null,\"average_revenue\":{\"$avg\":\"$total_amount\"}}},{\"$limit\":100}]}",
+    "explanation": "",
+    "success": false,
+    "row_count": 0,
+    "duration_ms": 0,
+    "source": "manual"
+  },
+  {
+    "id": 445,
+    "timestamp": "2026-05-19T15:57:02.027308+00:00",
+    "question": "M\u1ed7i \u0111\u01a1n h\u00e0ng th\u00e0nh c\u00f4ng trung b\u00ecnh ch\u00fang ta thu \u0111\u01b0\u1ee3c bao nhi\u00eau ti\u1ec1n?",
+    "sql_query": "{\"collection\":\"microbooks_orders.orders\",\"pipeline\":[{\"$match\":{\"status\":\"successful\"}},{\"$group\":{\"_id\":null,\"average_revenue\":{\"$avg\":\"$total_amount\"}}},{\"$limit\":100}]}",
+    "sql_original": null,
+    "explanation": "The generated JSON is already valid.",
+    "success": true,
+    "row_count": 0,
+    "duration_ms": 0,
+    "source": "ai"
+  },
+  {
+    "id": 446,
+    "timestamp": "2026-05-19T15:57:19.478722+00:00",
+    "question": "M\u1ed7i \u0111\u01a1n h\u00e0ng th\u00e0nh c\u00f4ng trung b\u00ecnh ch\u00fang ta thu \u0111\u01b0\u1ee3c bao nhi\u00eau ti\u1ec1n?",
+    "sql_query": "{\"collection\":\"microbooks_orders.orders\",\"pipeline\":[{\"$match\":{\"status\":\"confirmed\"}},{\"$group\":{\"_id\":NULL,\"average_revenue\":{\"$AVG\":\"$total_amount\"}}},{\"$LIMIT\":100}]}",
+    "sql_original": "{\"collection\":\"microbooks_orders.orders\",\"pipeline\":[{\"$match\":{\"status\":\"successful\"}},{\"$group\":{\"_id\":null,\"average_revenue\":{\"$avg\":\"$total_amount\"}}},{\"$limit\":100}]}",
+    "explanation": "",
+    "success": true,
+    "row_count": 1,
+    "duration_ms": 832,
+    "source": "manual"
   }
 ]
