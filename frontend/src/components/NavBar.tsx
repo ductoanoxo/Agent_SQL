@@ -45,7 +45,7 @@ export default function NavBar({ onConnectClick }: NavBarProps) {
   const handleLogout = async () => {
     localStorage.removeItem('activeConnection');
     await supabase.auth.signOut();
-    router.push('/login');
+    router.push('/');
     router.refresh();
   };
 

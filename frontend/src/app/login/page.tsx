@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import VideoBackground from '@/components/VideoBackground';
 import NavBar from '@/components/NavBar';
 import { Mail, Lock, ArrowRight } from 'lucide-react';
@@ -34,7 +34,7 @@ export default function LoginPage() {
       const { data: { session } } = await supabase.auth.getSession();
       if (session?.user) {
         setIsRedirecting(true);
-        window.location.href = '/';
+        window.location.href = '/chat';
       }
     };
     
@@ -43,7 +43,7 @@ export default function LoginPage() {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (session?.user && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION')) {
         setIsRedirecting(true);
-        window.location.href = '/';
+        window.location.href = '/chat';
       }
     });
 
