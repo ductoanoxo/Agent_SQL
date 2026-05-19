@@ -18,7 +18,13 @@ class SQLGeneratorAgent:
         self.prompt_template = SQL_GENERATOR_AGENT_PROMPT
         self.schema = get_schema()
 
-    def run(self, user_query: str, architect_output: ArchitectOutput, schema: str | None = None) -> GeneratorOutput:
+    def run(
+        self,
+        user_query: str,
+        architect_output: ArchitectOutput,
+        schema: str | None = None,
+        history: str = "None",
+    ) -> GeneratorOutput:
         """Generate SQL query from architect analysis."""
         logger.info(f"[SQLGeneratorAgent] Generating SQL for: '{user_query}'")
 
@@ -37,6 +43,7 @@ class SQLGeneratorAgent:
         prompt = SQL_GENERATOR_AGENT_PROMPT.format(
             schema=schema or get_schema(),
             user_query=user_query,
+            history=history,
             architect_output=json.dumps(architect_dict, indent=2),
         )
 

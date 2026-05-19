@@ -52,7 +52,49 @@ class GatewayService:
             logger.error(f"Failed to resolve connection {connection_id}: {e}")
             return None
 
-    async def ask(self, question: str, connection_id: Optional[str] = None, user_id: str = "public", user_email: Optional[str] = None) -> GatewayResult:
+    async def _generate_insight(
+        self,
+        question: str,
+        sql_query: str,
+        query_data: dict,
+    ) -> str:
+        rows = query_data.get("rows") or []
+        if not rows:
+            return ""
+
+        sample = rows[: min(len(rows), 10)]
+        payload = {
+            "user_query": question,
+            "sql_query": sql_query,
+            "data_sample": sample,
+            "row_count": query_data.get("row_count", len(rows)),
+        }
+
+        try:
+            async with httpx.AsyncClient(timeout=20.0) as client:
+                resp = await client.post(
+                    f"{settings.NL2SQL_SERVICE_URL}/generate-insight",
+                    json=payload,
+                )
+                if resp.status_code != 200:
+                    logger.warning(f"[Gateway] Insight call failed: {resp.status_code}")
+                    return ""
+                data = resp.json()
+                if data.get("success"):
+                    return (data.get("narrative") or "").strip()
+        except Exception as e:
+            logger.warning(f"[Gateway] Insight generation failed: {e}")
+
+        return ""
+
+    async def ask(
+        self,
+        question: str,
+        connection_id: Optional[str] = None,
+        user_id: str = "public",
+        user_email: Optional[str] = None,
+        history: Optional[list[dict]] = None,
+    ) -> GatewayResult:
         """Full pipeline: NL → SQL → Execute → Response."""
         logger.info(f"[Gateway] Processing question: '{question}' (connection: {connection_id})")
         correlation_id = str(uuid.uuid4())
@@ -63,6 +105,8 @@ class GatewayService:
         # Step 1: NL2SQL via Kafka
         try:
             nl2sql_payload = {"correlation_id": correlation_id, "query": question}
+            if history:
+                nl2sql_payload["history"] = history
             if connection_params:
                 nl2sql_payload["connection_params"] = connection_params
                 
@@ -180,10 +224,13 @@ class GatewayService:
         row_count = query_data.get("row_count", 0)
         history_manager.log_query(question, current_sql, current_explanation, True, row_count)
 
+        narrative = await self._generate_insight(question, current_sql, query_data)
+
         return GatewayResult(
             success=True,
             sql_query=current_sql,
             explanation=current_explanation,
+            narrative=narrative,
             data={
                 "columns": query_data.get("columns", []),
                 "rows": query_data.get("rows", []),

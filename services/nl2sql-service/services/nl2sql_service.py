@@ -3,7 +3,12 @@
 import json
 import logging
 from core.llm_client import create_llm_client, BaseLLMClient
-from core.prompts import SQL_EXPLAIN_PROMPT, DATABASE_SCHEMA, MONGO_VALIDATOR_AGENT_PROMPT
+from core.prompts import (
+    SQL_EXPLAIN_PROMPT,
+    DATABASE_SCHEMA,
+    MONGO_VALIDATOR_AGENT_PROMPT,
+    INSIGHT_PROMPT,
+)
 from core.schema_cache import get_schema
 from core.config import get_settings
 from services.agents.architect_agent import ArchitectAgent
@@ -78,11 +83,38 @@ class NL2SQLService:
 
         return DATABASE_SCHEMA
 
-    def generate_sql(self, user_query: str, connection_params: dict | None = None) -> PipelineResult:
+    def _format_history(self, history: list[dict] | None) -> str:
+        """Format conversation history for prompt injection."""
+        if not history:
+            return "None"
+
+        max_turns = 5
+        lines: list[str] = []
+        for idx, turn in enumerate(history[-max_turns:], start=1):
+            user_query = str(turn.get("user_query", "")).strip()
+            sql_generated = str(turn.get("sql_generated", "")).strip()
+            if not user_query and not sql_generated:
+                continue
+            if sql_generated and len(sql_generated) > 800:
+                sql_generated = f"{sql_generated[:800]}..."
+            lines.append(f"{idx}. User: {user_query}")
+            if sql_generated:
+                lines.append(f"   SQL: {sql_generated}")
+
+        return "\n".join(lines) if lines else "None"
+
+    def generate_sql(
+        self,
+        user_query: str,
+        connection_params: dict | None = None,
+        history: list[dict] | None = None,
+    ) -> PipelineResult:
         """Run the full multi-agent pipeline to convert NL to SQL or MQL."""
         self._ensure_initialized()
         steps = []
         logger.info(f"=== Pipeline Start: '{user_query}' ===")
+
+        history_text = self._format_history(history)
 
         # Determine DB Type and Prompts
         db_type = connection_params.get("db_type") if connection_params else "postgresql"
@@ -103,7 +135,7 @@ class NL2SQLService:
             schema = SchemaRetriever.retrieve_schema(raw_schema, user_query)
             # ── Agent 0: Gatekeeper ──
             logger.info("── Step 0: Gatekeeper Agent ──")
-            gatekeeper_output = self._gatekeeper.run(user_query, schema=schema)
+            gatekeeper_output = self._gatekeeper.run(user_query, schema=schema, history=history_text)
             steps.append({
                 "agent": "Gatekeeper Agent",
                 "input_summary": f"User query: '{user_query}'",
@@ -126,7 +158,7 @@ class NL2SQLService:
 
             # ── Agent 1: Architect ──
             logger.info("── Step 1: Architect Agent ──")
-            architect_output = self._architect.run(user_query, schema=schema)
+            architect_output = self._architect.run(user_query, schema=schema, history=history_text)
             steps.append({
                 "agent": "Architect Agent",
                 "input_summary": f"User query: '{user_query}'",
@@ -142,7 +174,12 @@ class NL2SQLService:
 
             # ── Agent 2: SQL Generator ──
             logger.info("── Step 2: SQL Generator Agent ──")
-            generator_output = self._generator.run(user_query, architect_output, schema=schema)
+            generator_output = self._generator.run(
+                user_query,
+                architect_output,
+                schema=schema,
+                history=history_text,
+            )
             steps.append({
                 "agent": "Generator Agent",
                 "input_summary": f"Query + Architect plan for tables: {architect_output.selected_tables}",
@@ -238,6 +275,29 @@ class NL2SQLService:
         )
         return self._llm.generate(prompt, temperature=0.3)
 
+    def generate_insight(
+        self,
+        user_query: str,
+        sql_query: str,
+        data_sample: list[dict],
+        row_count: int,
+    ) -> str:
+        """Generate short data insights from a query result sample."""
+        self._ensure_initialized()
+        if not data_sample or row_count == 0:
+            return ""
+        sample_size = len(data_sample)
+        prompt = INSIGHT_PROMPT.format(
+            user_query=user_query,
+            sql_query=sql_query,
+            data_sample=json.dumps(data_sample, ensure_ascii=False, indent=2),
+            row_count=row_count,
+            sample_size=sample_size,
+        )
+        result = self._llm.generate_json(prompt, temperature=0.2)
+        narrative = result.get("narrative", "") if isinstance(result, dict) else ""
+        return narrative.strip()
+
     def repair_sql(
         self,
         user_query: str,
@@ -328,4 +388,61 @@ class NL2SQLService:
                 intermediate_steps=steps,
             )
 
+    # ── Phase 1: Auto-suggest Questions ──────────────────────────────────────
+
+    def suggest_questions(self, schema_text: str, db_type: str = "postgresql") -> list[str]:
+        """Generate sample questions based on a database schema using LLM."""
+        self._ensure_initialized()
+        from core.prompts import SUGGEST_QUESTIONS_PROMPT
+        prompt = SUGGEST_QUESTIONS_PROMPT.format(
+            schema=schema_text[:4000],  # Truncate to stay within context
+            db_type=db_type,
+        )
+        try:
+            result = self._llm.generate_json(prompt, temperature=0.7)
+            questions = result.get("questions", []) if isinstance(result, dict) else []
+            # Validate: ensure list of non-empty strings
+            return [q for q in questions if isinstance(q, str) and q.strip()][:4]
+        except Exception as e:
+            logger.error(f"suggest_questions failed: {e}")
+            return []
+
+    # ── Phase 4: SQL Self-Optimization ───────────────────────────────────────
+
+    def optimize_sql(
+        self,
+        user_query: str,
+        sql_query: str,
+        execution_plan: str = "",
+        schema: str = "",
+    ) -> dict:
+        """Analyze a SQL query and return optimization suggestions."""
+        self._ensure_initialized()
+        from core.prompts import SQL_OPTIMIZER_PROMPT
+        if not schema:
+            schema = get_schema()
+
+        prompt = SQL_OPTIMIZER_PROMPT.format(
+            user_query=user_query,
+            sql_query=sql_query,
+            execution_plan=execution_plan or "(not available — analyze query structure only)",
+            schema=schema[:3000],
+        )
+        try:
+            result = self._llm.generate_json(prompt, temperature=0.2)
+            if not isinstance(result, dict):
+                return {"success": False, "error": "LLM returned invalid response"}
+            return {
+                "success": True,
+                "diagnosis": result.get("diagnosis", ""),
+                "optimized_sql": result.get("optimized_sql", ""),
+                "index_suggestions": result.get("index_suggestions", []),
+                "explanation": result.get("explanation", ""),
+            }
+        except Exception as e:
+            logger.error(f"optimize_sql failed: {e}")
+            return {"success": False, "error": str(e)}
+
+
 nl2sql_service = NL2SQLService()
+

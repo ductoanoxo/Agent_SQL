@@ -17,13 +17,14 @@ class ArchitectAgent:
         self.prompt_template = ARCHITECT_AGENT_PROMPT
         self.schema = get_schema()
 
-    def run(self, user_query: str, schema: str | None = None) -> ArchitectOutput:
+    def run(self, user_query: str, schema: str | None = None, history: str = "None") -> ArchitectOutput:
         """Analyze the user query and return architecture plan."""
         logger.info(f"[ArchitectAgent] Analyzing: '{user_query}'")
 
         prompt = ARCHITECT_AGENT_PROMPT.format(
             schema=schema or get_schema(),
             user_query=user_query,
+            history=history,
         )
 
         try:

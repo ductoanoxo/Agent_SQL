@@ -1,0 +1,105 @@
+# Kế hoạch Triển khai (Implementation Plan)
+
+Mục tiêu: Chi tiết hóa và thiết kế giải pháp kỹ thuật cho hai tính năng Agentic quan trọng:
+1. Multi-turn Conversation & Iterative Refinement (Hội thoại đa bước)
+2. AI-Powered Data Insights & Narrative (Kể chuyện bằng dữ liệu)
+
+## Yêu cầu người dùng đánh giá (User Review Required)
+
+> [!IMPORTANT]
+> **Thay đổi UI Frontend cho Hội thoại:** Hiện tại giao diện của chúng ta đang hiển thị 1 câu hỏi duy nhất (Hero section -> Results). Với **Hội thoại đa bước**, chúng ta có 2 hướng đi:
+> 1. **Hướng 1 (Đơn giản):** Vẫn giữ UI hiện tại, nhưng ở ô tìm kiếm, nếu người dùng nhập tiếp (VD: "Lọc ra những người ở Hà Nội"), hệ thống tự động nhận diện đây là câu hỏi nối tiếp và gửi kèm Context cũ. Kết quả mới sẽ ghi đè lên kết quả cũ.
+> 2. **Hướng 2 (Nâng cao):** Chuyển UI thành dạng Chat Interface (giống ChatGPT), người dùng cuộn từ trên xuống dưới để xem lịch sử các câu hỏi.
+> *Kế hoạch dưới đây đang đề xuất **Hướng 1** để phù hợp với UI `page.tsx` hiện tại mà ít phá vỡ cấu trúc nhất. Vui lòng xác nhận xem bạn muốn đi theo hướng nào.*
+
+## 1. Multi-turn Conversation & Iterative Refinement (Hội thoại đa bước)
+
+### Vấn đề cần giải quyết
+Hiện tại, mỗi request `POST /generate-sql` là hoàn toàn độc lập (stateless). LLM không biết câu hỏi trước đó là gì, dẫn đến việc không hiểu các đại từ nhân xưng ("trong đó", "của họ") hoặc ngữ cảnh ngầm định.
+
+### Giải pháp kỹ thuật
+Sử dụng **Client-side State Management** kết hợp truyền **History Context** trong Request. Frontend sẽ chịu trách nhiệm giữ lịch sử hội thoại và gửi cho Backend.
+
+#### [MODIFY] API Schemas (Backend - NL2SQL Service)
+*   Thêm trường `history` vào `NL2SQLRequest` trong `schemas/nl2sql_schemas.py`.
+    ```python
+    class ChatTurn(BaseModel):
+        user_query: str
+        sql_generated: str
+
+    class NL2SQLRequest(BaseModel):
+        query: str = Field(...)
+        history: list[ChatTurn] = Field(default_factory=list, description="Lịch sử các lượt hỏi đáp trước đó")
+    ```
+
+#### [MODIFY] Prompts & Agents (Backend - NL2SQL Service)
+*   **GatekeeperAgent & ArchitectAgent:** Cập nhật Prompt Template để chèn `history` vào dưới dạng Text hoặc Message History. Nếu có lịch sử, Architect cần xem xét việc sử dụng CTE (Common Table Expression) bọc lại SQL cũ, hoặc thay đổi điều kiện `WHERE` dựa trên SQL cũ.
+*   **SQLGeneratorAgent:** Dựa vào `intent` từ Architect và `history`, LLM sẽ viết ra SQL mới có kế thừa logic.
+
+#### [MODIFY] Frontend State (`frontend/src/app/page.tsx`)
+*   Thêm state `chatHistory` để lưu lại tối đa 3-5 lượt hỏi gần nhất.
+    ```typescript
+    const [chatHistory, setChatHistory] = useState<{user_query: string, sql_generated: string}[]>([]);
+    ```
+*   Khi submit câu hỏi mới, đính kèm `chatHistory` vào API Payload.
+*   Khi nhận được kết quả thành công, push cặp `(query, sql)` mới vào `chatHistory`.
+
+---
+
+## 2. AI-Powered Data Insights & Narrative (Kể chuyện bằng dữ liệu)
+
+### Vấn đề cần giải quyết
+Bảng dữ liệu và Biểu đồ chỉ giải quyết được phần "Nhìn". Để tăng tính "Agentic", hệ thống cần đưa ra các phân tích, nhận định hoặc điểm nhấn (Key Takeaways) cho người dùng cuối (Business/PM) giống như một Data Analyst.
+
+### Giải pháp kỹ thuật
+Thêm một luồng phụ (Sub-flow) sau khi đã query dữ liệu thành công từ `Query Service`. Lấy mẫu dữ liệu đó và yêu cầu LLM phân tích.
+
+#### [NEW] API Endpoint (Backend - NL2SQL Service)
+*   Tạo endpoint mới: `POST /generate-insight`
+    ```python
+    class InsightRequest(BaseModel):
+        user_query: str
+        sql_query: str
+        data_sample: list[dict] # Chỉ gửi tối đa 5-10 dòng hoặc kết quả aggregate để tiết kiệm Token
+        row_count: int
+
+    class InsightResponse(BaseModel):
+        narrative: str
+    ```
+*   **Prompt Design:** "Bạn là một Data Analyst. Dựa vào câu hỏi của người dùng: {user_query}, và dữ liệu kết quả sau (chỉ lấy mẫu {len} dòng trên tổng {row_count} dòng), hãy viết 2-3 câu nhận xét ngắn gọn, chỉ ra điểm nổi bật hoặc xu hướng..."
+
+#### [MODIFY] API Gateway (`api-gateway`)
+*   Thay vì Frontend phải gọi 2 lần, **API Gateway** có thể gọi hàm `POST /generate-insight` ngầm (Async/Background) sau khi nhận kết quả từ `Query Service`.
+*   Cập nhật `AskResponse` trả về cho Frontend, thêm field `narrative: str`.
+
+#### [NEW] Frontend Component (`frontend/src/components/DataInsights.tsx`)
+*   Tạo component hiển thị Narrative bằng giao diện Glassmorphism / Alert box nổi bật.
+*   Component này sẽ hiển thị bên trên hoặc cạnh `DataTable` và `ChartVisualization`.
+    ```tsx
+    import React from 'react';
+
+    export default function DataInsights({ narrative }: { narrative: string }) {
+      if (!narrative) return null;
+      return (
+        <div className="card insight-card fade-in-up stagger-3">
+          <div className="card-title">💡 Phân tích dữ liệu (AI Insights)</div>
+          <p className="insight-text">{narrative}</p>
+        </div>
+      );
+    }
+    ```
+
+#### [MODIFY] Frontend Main (`frontend/src/app/page.tsx`)
+*   Thêm `DataInsights` component vào trong block hiển thị kết quả.
+
+## Verification Plan
+
+### Automated Tests
+1. Unit Test backend `NL2SQLRequest` đảm bảo parse đúng mảng `history`.
+2. Unit test `POST /generate-insight` mock LLM response.
+
+### Manual Verification
+1. **Multi-turn:** Thử nghiệm kịch bản:
+   - User: "Top 5 khách hàng"
+   - User: "Chỉ lấy những người ở Hà Nội" (Kiểm tra xem SQL sinh ra có WHERE city = 'Hà Nội' và vẫn giữ LIMIT 5 không).
+2. **Insights:** Query thử "Tổng doanh thu theo tháng", kiểm tra xem Narrative có trả về kiểu "Tháng X có doanh thu cao nhất..." không. UI có render đẹp mắt không.

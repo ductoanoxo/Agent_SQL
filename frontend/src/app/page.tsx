@@ -2,758 +2,407 @@
 
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import VideoBackground from '@/components/VideoBackground';
-import NavBar from '@/components/NavBar';
-import Footer from '@/components/Footer';
-import HeroSearchInput from '@/components/HeroSearchInput';
-import SqlPreview from '@/components/SqlPreview';
-import Explanation from '@/components/Explanation';
-import AgentPipeline from '@/components/AgentPipeline';
-import DataTable from '@/components/DataTable';
-import ChartVisualization from '@/components/ChartVisualization';
-import LoadingSkeleton from '@/components/LoadingSkeleton';
-import DashboardPanel from '@/components/DashboardPanel';
+import './chat.css';
+
+import ThreadSidebar from '@/components/ThreadSidebar';
+import ThreadMessageComponent from '@/components/ThreadMessage';
+import ChatInput from '@/components/ChatInput';
 import DataImport from '@/components/DataImport';
 import ConnectionSidebar from '@/components/ConnectionSidebar';
-import DatabasePreview from '@/components/DatabasePreview';
 import ShareConnectionModal from '@/components/ShareConnectionModal';
-import { askQuestion, runManualQuery, createDashboard, listDashboards, updateDashboard, refreshDashboard, getActiveConnection, listConnections, activateConnection, deleteConnection, SavedConnection } from '@/lib/api';
-import { AskResponse, Dashboard, DashboardWidget, WidgetRefreshResult } from '@/types';
+import DatabasePreview from '@/components/DatabasePreview';
+import OptimizationModal from '@/components/OptimizationModal';
+import ChartVisualization from '@/components/ChartVisualization';
+
+import {
+  askQuestion, runManualQuery, getActiveConnection, listConnections,
+  activateConnection, deleteConnection, suggestQuestions, optimizeQuery,
+  getConnectionSchema, SavedConnection
+} from '@/lib/api';
+import { AskResponse, Thread, ThreadMessage, ChatTurn } from '@/types';
 import { createClient } from '@/lib/supabase';
 import { useToast } from '@/context/ToastContext';
 import { useLang } from '@/context/LanguageContext';
+import { Sparkles, Database, Eye, Globe, User, LogOut } from 'lucide-react';
 
+const MAX_HISTORY_TURNS = 5;
 
-type AppState = 'idle' | 'loading' | 'success' | 'error';
-
-function diffColumns(base: string[], compare: string[]) {
-  const baseSet = new Set(base);
-  const compareSet = new Set(compare);
-  const added = compare.filter((col) => !baseSet.has(col));
-  const removed = base.filter((col) => !compareSet.has(col));
-  return { added, removed };
+function genId() {
+  return Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 }
 
-function formatColumnList(columns: string[], max: number = 6): string {
-  if (columns.length <= max) return columns.join(', ');
-  return `${columns.slice(0, max).join(', ')} +${columns.length - max} more`;
+function createNewThread(): Thread {
+  const now = new Date().toISOString();
+  return { id: genId(), title: 'New Thread', messages: [], createdAt: now, updatedAt: now };
 }
 
 export default function HomePage() {
   const router = useRouter();
   const supabase = createClient();
   const { showToast } = useToast();
-  const { t } = useLang();
+  const { t, lang, setLang } = useLang();
 
+  // Auth
   const [user, setUser] = useState<any>(null);
   const userRef = useRef<any>(null);
   const [authReady, setAuthReady] = useState(false);
-  const [state, setState] = useState<AppState>('idle');
-  const [result, setResult] = useState<AskResponse | null>(null);
-  const [manualResult, setManualResult] = useState<AskResponse | null>(null);
-  const [manualSql, setManualSql] = useState<string>('');
-  const [manualError, setManualError] = useState<string>('');
-  const [manualRunning, setManualRunning] = useState<boolean>(false);
-  const [dashboard, setDashboard] = useState<Dashboard | null>(null);
-  const [dashboardLoading, setDashboardLoading] = useState<boolean>(false);
-  const [dashboardError, setDashboardError] = useState<string>('');
-  const [widgetData, setWidgetData] = useState<Record<string, AskResponse | null>>({});
-  const [widgetLoading, setWidgetLoading] = useState<Record<string, boolean>>({});
-  const [widgetError, setWidgetError] = useState<Record<string, string>>({});
-  const [error, setError] = useState<string>('');
-  const [apiOnline, setApiOnline] = useState<boolean | null>(null);
-  const [lastQuestion, setLastQuestion] = useState<string>('');
-  const [showImport, setShowImport] = useState<boolean>(false);
-  const [showConnections, setShowConnections] = useState<boolean>(false);
-  const [showPreview, setShowPreview] = useState<boolean>(false);
+
+  // Threads
+  const [threads, setThreads] = useState<Thread[]>([]);
+  const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
+  // Connections
   const [activeConnection, setActiveConnection] = useState<SavedConnection | null>(null);
   const [connections, setConnections] = useState<SavedConnection[]>([]);
+  const [showImport, setShowImport] = useState(false);
+  const [showConnections, setShowConnections] = useState(false);
+  const [showPreview, setShowPreview] = useState(false);
   const [shareConnectionId, setShareConnectionId] = useState<string | null>(null);
-  const [editingConnection, setEditingConnection] = useState<any>(null);
-  const resultsRef = useRef<HTMLDivElement>(null);
 
+  // Suggestions
+  const [suggestedQuestions, setSuggestedQuestions] = useState<string[]>([]);
+  const [suggestLoading, setSuggestLoading] = useState(false);
+
+  // Optimization
+  const [showOptimizeModal, setShowOptimizeModal] = useState(false);
+  const [optimizeResult, setOptimizeResult] = useState<any>(null);
+  const [optimizeLoading, setOptimizeLoading] = useState(false);
+
+  // Multi-turn history
+  const chatHistoryRef = useRef<ChatTurn[]>([]);
+
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  const activeThread = threads.find((t) => t.id === activeThreadId) || null;
+
+  // ── Auth ──────────────────────────────────────────────────
   useEffect(() => {
-    try { const s = localStorage.getItem('activeConnection'); if (s) setActiveConnection(JSON.parse(s)); } catch { }
-  }, []);
-
-  // Persist activeConnection to localStorage whenever it changes
-  useEffect(() => {
-    try { localStorage.setItem('activeConnection', JSON.stringify(activeConnection)); } catch { }
-  }, [activeConnection]);
-
-  // Check API health on mount
-  useEffect(() => {
-    const checkHealth = async () => {
-      try {
-        const res = await fetch(
-          `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/`
-        );
-        setApiOnline(res.ok);
-      } catch {
-        setApiOnline(false);
-      }
-    };
-    checkHealth();
-  }, []);
-
-  const fetchAllConnections = useCallback(async () => {
-    try {
-      const res = await listConnections();
-      if (res.success && res.connections) {
-        setConnections(res.connections);
-      }
-    } catch { }
-  }, []);
-
-  useEffect(() => {
-    // Get initial session
     supabase.auth.getSession().then(({ data: { session } }) => {
       const u = session?.user ?? null;
       setUser(u);
       userRef.current = u;
       setAuthReady(true);
-      if (u) {
-        fetchAllConnections();
-        getActiveConnection().then(res => {
-          const conn = res.success ? (res.connection ?? null) : null;
-          setActiveConnection(conn);
-          if (conn && !localStorage.getItem('selected_connection_id')) {
-            localStorage.setItem('selected_connection_id', conn.id);
-            localStorage.setItem('selected_connection_name', conn.name);
-          }
-        }).catch(() => { });
-      }
     });
-
-    // Listen for auth changes
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       const u = session?.user ?? null;
       setUser(u);
       userRef.current = u;
-      if (u) {
-        fetchAllConnections();
-        getActiveConnection().then(res => {
-          const conn = res.success ? (res.connection ?? null) : null;
-          setActiveConnection(conn);
-          if (conn && !localStorage.getItem('selected_connection_id')) {
-            localStorage.setItem('selected_connection_id', conn.id);
-            localStorage.setItem('selected_connection_name', conn.name);
-          }
-        }).catch(() => { });
-      } else {
-        setConnections([]);
-        setActiveConnection(null);
-      }
+      setAuthReady(true);
     });
-
     return () => subscription.unsubscribe();
-  }, [supabase, fetchAllConnections]);
+  }, [supabase.auth]);
 
+  // ── Connection ────────────────────────────────────────────
   useEffect(() => {
-    const handleOpenImport = () => {
-      if (!userRef.current) {
-        router.push('/login');
-        return;
-      }
-      setEditingConnection(null);
-      setShowImport(true);
-    };
-    const handleEditConnection = (e: any) => {
-      if (!userRef.current) {
-        router.push('/login');
-        return;
-      }
-      setEditingConnection(e.detail);
-      setShowImport(true);
-    };
-
-    window.addEventListener('open-data-import', handleOpenImport);
-    window.addEventListener('edit-connection', handleEditConnection);
-    return () => {
-      window.removeEventListener('open-data-import', handleOpenImport);
-      window.removeEventListener('edit-connection', handleEditConnection);
-    };
+    try { const s = localStorage.getItem('activeConnection'); if (s) setActiveConnection(JSON.parse(s)); } catch {}
   }, []);
-
   useEffect(() => {
-    const loadDashboards = async () => {
+    try { localStorage.setItem('activeConnection', JSON.stringify(activeConnection)); } catch {}
+  }, [activeConnection]);
+
+  const fetchAllConnections = useCallback(async () => {
+    try {
+      const res = await listConnections();
+      if (res.success) setConnections(res.connections);
+    } catch {}
+  }, []);
+  useEffect(() => { if (authReady && user) fetchAllConnections(); }, [authReady, user, fetchAllConnections]);
+
+  // ── Persist threads to localStorage ───────────────────────
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('chatThreads');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setThreads(parsed);
+          setActiveThreadId(parsed[0].id);
+          return;
+        }
+      }
+    } catch {}
+    const first = createNewThread();
+    setThreads([first]);
+    setActiveThreadId(first.id);
+  }, []);
+  useEffect(() => {
+    if (threads.length > 0) {
+      try { localStorage.setItem('chatThreads', JSON.stringify(threads)); } catch {}
+    }
+  }, [threads]);
+
+  // ── Update multi-turn history ref ─────────────────────────
+  useEffect(() => {
+    if (!activeThread) { chatHistoryRef.current = []; return; }
+    const turns: ChatTurn[] = [];
+    for (const msg of activeThread.messages) {
+      if (msg.role === 'user') {
+        turns.push({ user_query: msg.content, sql_generated: '' });
+      } else if (msg.role === 'assistant' && msg.response?.sql_query && turns.length > 0) {
+        turns[turns.length - 1].sql_generated = msg.response.sql_query;
+      }
+    }
+    chatHistoryRef.current = turns.slice(-MAX_HISTORY_TURNS);
+  }, [activeThread]);
+
+  // ── Suggestions ───────────────────────────────────────────
+  useEffect(() => {
+    if (!activeConnection) { setSuggestedQuestions([]); return; }
+    let cancelled = false;
+    const fetch = async () => {
+      setSuggestLoading(true);
       try {
-        const data = await listDashboards(1);
-        if (data.success && data.dashboards && data.dashboards.length > 0) {
-          setDashboard(data.dashboards[0]);
+        const schema = await getConnectionSchema();
+        if (cancelled) return;
+        if (schema.success && schema.schema) {
+          const res = await suggestQuestions(schema.schema, schema.db_type || 'postgresql');
+          if (!cancelled && res.success) setSuggestedQuestions(res.questions);
         }
-      } catch (err) {
-        setDashboardError(err instanceof Error ? err.message : 'Failed to load dashboards');
-      }
+      } catch {} finally { if (!cancelled) setSuggestLoading(false); }
     };
-    loadDashboards();
+    fetch();
+    return () => { cancelled = true; };
+  }, [activeConnection?.id]);
+
+  // ── Scroll to bottom ─────────────────────────────────────
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [activeThread?.messages?.length]);
+
+  // ── Thread CRUD ──────────────────────────────────────────
+  const handleNewThread = useCallback(() => {
+    const thread = createNewThread();
+    setThreads((prev) => [thread, ...prev]);
+    setActiveThreadId(thread.id);
   }, []);
 
-  const handleConnectClick = useCallback(() => {
-    if (!userRef.current) {
-      showToast(t('toast_login_required'), 'error');
-      router.push('/login');
-      return;
-    }
-    setEditingConnection(null);
-    setShowImport(true);
-  }, [router, showToast, t]);
-
-  const handleConnectionsClick = useCallback(() => {
-    if (!userRef.current) {
-      showToast(t('toast_login_required'), 'error');
-      router.push('/login');
-      return;
-    }
-    setShowConnections(true);
-  }, [router, showToast, t]);
-
-  const handlePreviewClick = useCallback(() => {
-    if (!userRef.current) {
-      showToast(t('toast_login_required'), 'error');
-      router.push('/login');
-      return;
-    }
-    setShowPreview(prev => !prev);
-  }, [router, showToast, t]);
-
-  const handleActivateConnection = useCallback(async (connId: string) => {
-    try {
-      const res = await activateConnection(connId);
-      if (res.success) {
-        fetchAllConnections();
-        getActiveConnection().then(r => {
-          setActiveConnection(r.success ? (r.connection ?? null) : null);
-        });
+  const handleDeleteThread = useCallback((id: string) => {
+    setThreads((prev) => {
+      const next = prev.filter((t) => t.id !== id);
+      if (next.length === 0) {
+        const fresh = createNewThread();
+        setActiveThreadId(fresh.id);
+        return [fresh];
       }
-    } catch { }
-  }, [fetchAllConnections]);
+      if (id === activeThreadId) setActiveThreadId(next[0].id);
+      return next;
+    });
+  }, [activeThreadId]);
 
-  const handleDeleteConnection = useCallback(async (connId: string) => {
-    if (!window.confirm('Are you sure you want to delete this connection?')) return;
-    try {
-      const res = await deleteConnection(connId);
-      if (res.success) {
-        fetchAllConnections();
-        getActiveConnection().then(r => {
-          setActiveConnection(r.success ? (r.connection ?? null) : null);
-        });
-        showToast('Connection deleted', 'success');
-      } else {
-        showToast(res.error || 'Failed to delete connection', 'error');
-      }
-    } catch {
-      showToast('Error deleting connection', 'error');
-    }
-  }, [fetchAllConnections, showToast]);
-
-  const handleShareConnection = useCallback((connId: string) => {
-    setShareConnectionId(connId);
-  }, []);
-
-  const buildWidget = useCallback((sqlSource: string, title: string): DashboardWidget => ({
-    id: crypto.randomUUID(),
-    title: title || 'Saved Query',
-    sql_source: sqlSource,
-    chart_type: 'auto',
-  }), []);
-
-  const persistDashboard = useCallback(async (widgets: DashboardWidget[]) => {
-    setDashboardLoading(true);
-    setDashboardError('');
-    try {
-      if (dashboard) {
-        const updated = await updateDashboard(dashboard.id, { widgets });
-        if (updated.success && updated.dashboard) {
-          setDashboard(updated.dashboard);
-          return updated.dashboard;
-        }
-        setDashboardError(updated.error || 'Failed to update dashboard');
-        return null;
-      }
-
-      const created = await createDashboard({
-        name: 'My Dashboard',
-        widgets,
-      });
-      if (created.success && created.dashboard) {
-        setDashboard(created.dashboard);
-        return created.dashboard;
-      }
-      setDashboardError(created.error || 'Failed to create dashboard');
-      return null;
-    } catch (err) {
-      setDashboardError(err instanceof Error ? err.message : 'Failed to save dashboard');
-      return null;
-    } finally {
-      setDashboardLoading(false);
-    }
-  }, [dashboard]);
-
-  const handleAutoSaveToDashboard = useCallback(async (data: AskResponse, question: string) => {
-    if (!data?.success) return;
-    const sqlSource = data.sql_query?.trim();
-    if (!sqlSource) return;
-
-    const existingWidgets = dashboard?.widgets || [];
-    const duplicate = existingWidgets.some((widget) => widget.sql_source.trim() === sqlSource);
-    if (duplicate) return;
-
-    const widget = buildWidget(sqlSource, question || 'Saved Query');
-    const saved = await persistDashboard([...existingWidgets, widget]);
-    if (saved) {
-      setWidgetData((prev) => ({ ...prev, [widget.id]: data }));
-    }
-  }, [buildWidget, dashboard, persistDashboard]);
-
+  // ── Submit Question ──────────────────────────────────────
   const handleSubmit = useCallback(async (query: string) => {
-    let currentUser = user;
-
+    let currentUser = userRef.current;
     if (!authReady) {
       const { data: { session } } = await supabase.auth.getSession();
       currentUser = session?.user ?? null;
       setUser(currentUser);
       setAuthReady(true);
     }
+    if (!currentUser) { router.push('/login'); return; }
 
-    if (!currentUser) {
-      router.push('/login');
-      return;
+    let threadId = activeThreadId;
+    if (!threadId) {
+      const nt = createNewThread();
+      setThreads((prev) => [nt, ...prev]);
+      threadId = nt.id;
+      setActiveThreadId(nt.id);
     }
 
-    setState('loading');
-    setError('');
-    setResult(null);
-    setManualResult(null);
-    setManualError('');
-    setManualSql('');
-    setLastQuestion(query);
+    const userMsg: ThreadMessage = { id: genId(), role: 'user', content: query, timestamp: new Date().toISOString() };
+    const assistantMsg: ThreadMessage = { id: genId(), role: 'assistant', content: '', timestamp: new Date().toISOString(), isLoading: true };
 
-    // Scroll to results section smoothly
-    setTimeout(() => {
-      if (resultsRef.current) {
-        resultsRef.current.scrollIntoView({ behavior: 'smooth' });
-      }
-    }, 100);
-
-    try {
-      const finalQuery = `${query} ${t('prompt_lang_hint')}`;
-      const data = await askQuestion(finalQuery);
-      if (data.success) {
-        setResult(data);
-        setManualSql(data.sql_query);
-        setState('success');
-        // void handleAutoSaveToDashboard(data, query); // Disabled dashboard for now
-      } else {
-        setError(data.error || 'An unknown error occurred');
-        setResult(data);
-        setState('error');
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to connect to the API';
-      setError(msg);
-      showToast(msg, 'error');
-      setState('error');
-    }
-
-  }, [authReady, handleAutoSaveToDashboard, router, supabase.auth, user]);
-
-  const handleManualRun = useCallback(async (sql: string) => {
-    if (!sql.trim()) return;
-    setManualRunning(true);
-    setManualError('');
-
-    try {
-      const data = await runManualQuery({
-        sql_query: sql,
-        question: lastQuestion,
-        sql_original: result?.sql_query || null,
-      });
-      if (data.success) {
-        setManualResult({
-          ...data,
-          explanation: data.explanation || result?.explanation || '',
-        });
-      } else {
-        setManualResult(null);
-        setManualError(data.error || 'Manual SQL execution failed');
-      }
-    } catch (err) {
-      setManualResult(null);
-      setManualError(err instanceof Error ? err.message : 'Manual SQL execution failed');
-    } finally {
-      setManualRunning(false);
-    }
-  }, [lastQuestion, result]);
-
-  const mapWidgetResult = useCallback((resultData: WidgetRefreshResult) => ({
-    success: resultData.success,
-    sql_query: '',
-    explanation: '',
-    data: {
-      columns: resultData.data?.columns || [],
-      rows: resultData.data?.rows || [],
-      row_count: resultData.data?.row_count || 0,
-    },
-    metadata: resultData.metadata || {},
-    error: resultData.error || null,
-  }), []);
-
-  const refreshWidget = useCallback(async (widget: DashboardWidget) => {
-    if (!dashboard) return;
-    setWidgetLoading((prev) => ({ ...prev, [widget.id]: true }));
-    setWidgetError((prev) => ({ ...prev, [widget.id]: '' }));
-    try {
-      const response = await refreshDashboard(dashboard.id, [widget.id]);
-      if (!response.success || !response.results) {
-        setWidgetError((prev) => ({ ...prev, [widget.id]: response.error || 'Widget refresh failed' }));
-        return;
-      }
-      const resultItem = response.results.find((item) => item.widget_id === widget.id);
-      if (!resultItem) {
-        setWidgetError((prev) => ({ ...prev, [widget.id]: 'Widget refresh failed' }));
-        return;
-      }
-      if (resultItem.success) {
-        setWidgetData((prev) => ({ ...prev, [widget.id]: mapWidgetResult(resultItem) }));
-      } else {
-        setWidgetError((prev) => ({ ...prev, [widget.id]: resultItem.error || 'Widget refresh failed' }));
-      }
-    } catch (err) {
-      setWidgetError((prev) => ({ ...prev, [widget.id]: err instanceof Error ? err.message : 'Widget refresh failed' }));
-    } finally {
-      setWidgetLoading((prev) => ({ ...prev, [widget.id]: false }));
-    }
-  }, [dashboard, mapWidgetResult]);
-
-  const handleRefreshAll = useCallback(async () => {
-    if (!dashboard) return;
-    setDashboardError('');
-    const nextLoading = dashboard.widgets.reduce((acc, widget) => {
-      acc[widget.id] = true;
-      return acc;
-    }, {} as Record<string, boolean>);
-    setWidgetLoading((prev) => ({ ...prev, ...nextLoading }));
-    setWidgetError((prev) => ({
-      ...prev, ...Object.keys(nextLoading).reduce((acc, key) => {
-        acc[key] = '';
-        return acc;
-      }, {} as Record<string, string>)
+    setThreads((prev) => prev.map((t) => {
+      if (t.id !== threadId) return t;
+      const isFirst = t.messages.length === 0;
+      return {
+        ...t,
+        title: isFirst ? (query.length > 40 ? query.slice(0, 40) + '…' : query) : t.title,
+        messages: [...t.messages, userMsg, assistantMsg],
+        updatedAt: new Date().toISOString(),
+      };
     }));
 
     try {
-      const response = await refreshDashboard(dashboard.id);
-      if (!response.success || !response.results) {
-        setDashboardError(response.error || 'Dashboard refresh failed');
-        return;
-      }
-      response.results.forEach((resultItem) => {
-        if (resultItem.success) {
-          setWidgetData((prev) => ({ ...prev, [resultItem.widget_id]: mapWidgetResult(resultItem) }));
-          setWidgetError((prev) => ({ ...prev, [resultItem.widget_id]: '' }));
-        } else {
-          setWidgetError((prev) => ({ ...prev, [resultItem.widget_id]: resultItem.error || 'Widget refresh failed' }));
-        }
-      });
+      const finalQuery = `${query} ${t('prompt_lang_hint')}`;
+      const data = await askQuestion(finalQuery, { history: chatHistoryRef.current });
+
+      setThreads((prev) => prev.map((thr) => {
+        if (thr.id !== threadId) return thr;
+        return {
+          ...thr,
+          messages: thr.messages.map((m) =>
+            m.id === assistantMsg.id
+              ? { ...m, isLoading: false, content: data.explanation || '', response: data.success ? data : null, error: data.success ? null : (data.error || 'Unknown error') }
+              : m
+          ),
+        };
+      }));
     } catch (err) {
-      setDashboardError(err instanceof Error ? err.message : 'Dashboard refresh failed');
-    } finally {
-      setWidgetLoading((prev) => ({
-        ...prev,
-        ...dashboard.widgets.reduce((acc, widget) => {
-          acc[widget.id] = false;
-          return acc;
-        }, {} as Record<string, boolean>),
+      const msg = err instanceof Error ? err.message : 'Failed to connect to API';
+      showToast(msg, 'error');
+      setThreads((prev) => prev.map((thr) => {
+        if (thr.id !== threadId) return thr;
+        return {
+          ...thr,
+          messages: thr.messages.map((m) => m.id === assistantMsg.id ? { ...m, isLoading: false, error: msg } : m),
+        };
       }));
     }
-  }, [dashboard, mapWidgetResult]);
+  }, [activeThreadId, authReady, router, supabase.auth, t, showToast]);
 
-  const handleUpdateWidget = useCallback(async (widgetId: string, updates: Partial<DashboardWidget>) => {
-    if (!dashboard) return;
-    const widgets = dashboard.widgets.map((widget) => (
-      widget.id === widgetId ? { ...widget, ...updates } : widget
-    ));
-    setDashboardLoading(true);
-    setDashboardError('');
+  // ── Optimize ─────────────────────────────────────────────
+  const handleOptimize = useCallback(async (sql: string, userQuery: string) => {
+    setOptimizeLoading(true);
+    setShowOptimizeModal(true);
+    setOptimizeResult(null);
     try {
-      const updated = await updateDashboard(dashboard.id, { widgets });
-      if (updated.success && updated.dashboard) {
-        setDashboard(updated.dashboard);
-      } else {
-        setDashboardError(updated.error || 'Failed to update widget');
-      }
+      const res = await optimizeQuery({ sql_query: sql, user_query: userQuery });
+      setOptimizeResult(res);
     } catch (err) {
-      setDashboardError(err instanceof Error ? err.message : 'Failed to update widget');
-    } finally {
-      setDashboardLoading(false);
-    }
-  }, [dashboard]);
+      setOptimizeResult({ success: false, error: err instanceof Error ? err.message : 'Optimization failed' });
+    } finally { setOptimizeLoading(false); }
+  }, []);
 
-  const handleRemoveWidget = useCallback(async (widgetId: string) => {
-    if (!dashboard) return;
-    const widgets = dashboard.widgets.filter((widget) => widget.id !== widgetId);
-    setDashboardLoading(true);
-    setDashboardError('');
+  // ── Connection handlers ──────────────────────────────────
+  const handleConnectClick = useCallback(() => setShowImport(true), []);
+  const handleManageConnections = useCallback(() => setShowConnections(true), []);
+  const handleActivateConnection = useCallback(async (conn: SavedConnection) => {
     try {
-      const updated = await updateDashboard(dashboard.id, { widgets });
-      if (updated.success && updated.dashboard) {
-        setDashboard(updated.dashboard);
-        setWidgetData((prev) => ({ ...prev, [widgetId]: null }));
-      } else {
-        setDashboardError(updated.error || 'Failed to remove widget');
-      }
-    } catch (err) {
-      setDashboardError(err instanceof Error ? err.message : 'Failed to remove widget');
-    } finally {
-      setDashboardLoading(false);
-    }
-  }, [dashboard]);
-
-  const handleMoveWidget = useCallback(async (widgetId: string, direction: 'up' | 'down') => {
-    if (!dashboard) return;
-    const index = dashboard.widgets.findIndex((widget) => widget.id === widgetId);
-    if (index < 0) return;
-    const nextIndex = direction === 'up' ? index - 1 : index + 1;
-    if (nextIndex < 0 || nextIndex >= dashboard.widgets.length) return;
-
-    const widgets = [...dashboard.widgets];
-    const [moved] = widgets.splice(index, 1);
-    widgets.splice(nextIndex, 0, moved);
-
-    setDashboardLoading(true);
-    setDashboardError('');
+      const res = await activateConnection(conn.id);
+      if (res.success) { setActiveConnection(conn); fetchAllConnections(); showToast(`Connected to ${conn.name}`, 'success'); }
+    } catch {}
+  }, [fetchAllConnections, showToast]);
+  const handleDeleteConnection = useCallback(async (id: string) => {
     try {
-      const updated = await updateDashboard(dashboard.id, { widgets });
-      if (updated.success && updated.dashboard) {
-        setDashboard(updated.dashboard);
-      } else {
-        setDashboardError(updated.error || 'Failed to reorder widgets');
-      }
-    } catch (err) {
-      setDashboardError(err instanceof Error ? err.message : 'Failed to reorder widgets');
-    } finally {
-      setDashboardLoading(false);
-    }
-  }, [dashboard]);
+      await deleteConnection(id);
+      if (activeConnection?.id === id) setActiveConnection(null);
+      fetchAllConnections();
+    } catch {}
+  }, [activeConnection, fetchAllConnections]);
 
-  const handleSaveToDashboard = useCallback(async () => {
-    if (!result) return;
+  const handleLogout = useCallback(async () => {
+    await supabase.auth.signOut();
+    setUser(null);
+    router.push('/login');
+  }, [supabase.auth, router]);
 
-    const sqlSource = manualSql.trim() || result.sql_query;
-    if (!sqlSource) return;
-
-    const widget = buildWidget(sqlSource, lastQuestion || 'Saved Query');
-    const widgets = [...(dashboard?.widgets || []), widget];
-    const saved = await persistDashboard(widgets);
-    if (saved) {
-      showToast('Dashboard widget saved!', 'success');
-      const dataToStore = manualResult?.success ? manualResult : result;
-      if (dataToStore?.success) {
-        setWidgetData((prev) => ({ ...prev, [widget.id]: dataToStore }));
-      }
-    }
-
-  }, [buildWidget, dashboard, lastQuestion, manualResult, manualSql, persistDashboard, result]);
-
-  const activeResult = manualResult || result;
-  const showComparison = Boolean(manualResult && result);
-  const columnDiff = showComparison
-    ? diffColumns(result?.data?.columns || [], manualResult?.data?.columns || [])
-    : null;
-  const rowDelta = showComparison
-    ? (manualResult?.data?.row_count ?? 0) - (result?.data?.row_count ?? 0)
-    : 0;
-  const rowDeltaLabel = rowDelta === 0 ? 'Row delta: 0' : `Row delta: ${rowDelta > 0 ? '+' : ''}${rowDelta}`;
-
+  // ── Render ────────────────────────────────────────────────
   return (
-    <main className="hero-section">
-      <VideoBackground />
-      <div className="hero-content-wrapper">
-        <NavBar />
+    <div className="app-shell">
+      {/* Sidebar */}
+      <ThreadSidebar
+        threads={threads}
+        activeThreadId={activeThreadId}
+        onSelectThread={setActiveThreadId}
+        onNewThread={handleNewThread}
+        onDeleteThread={handleDeleteThread}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
+        connectionName={activeConnection?.name}
+        onConnectClick={handleConnectClick}
+        onManageConnections={handleManageConnections}
+      />
 
-        {showImport && (
-          <DataImport
-            onClose={() => setShowImport(false)}
-            onImportComplete={(_data) => {
-              setShowImport(false);
-              // Refresh active connection in case it changed
-              getActiveConnection().then(res => {
-                setActiveConnection(res.success ? (res.connection ?? null) : null);
-              }).catch(() => { });
-            }}
-          />
-        )}
-        {showConnections && (
-          <ConnectionSidebar
-            onClose={() => setShowConnections(false)}
-            onActiveChange={(conn) => {
-              setActiveConnection(conn);
-              fetchAllConnections();
-            }}
-          />
-        )}
-        {shareConnectionId && (
-          <ShareConnectionModal
-            connectionId={shareConnectionId}
-            onClose={() => setShareConnectionId(null)}
-          />
-        )}
-        <div className="hero-main-content">
-          <div className="hero-badge">
-            <span className="hero-badge-dark">
-              {t('hero_badge_new')}
-            </span>
-            <span className="hero-badge-text">{t('hero_badge')}</span>
+      {/* Main Workspace */}
+      <div className="chat-workspace">
+        {/* Top Bar */}
+        <div className="chat-topbar">
+          <div className="chat-topbar-title">
+            <Sparkles size={16} />
+            {activeThread?.title || 'Data Bridge'}
           </div>
-
-          <h1 className="hero-headline">
-            {t('hero_headline')}
-          </h1>
-
-          <p className="hero-subtitle">
-            {t('hero_subtitle')}
-          </p>
-
-          <HeroSearchInput
-            onSubmit={handleSubmit}
-            isLoading={state === 'loading'}
-            onConnectClick={handleConnectClick}
-            onConnectionsClick={handleConnectionsClick}
-            onPreviewClick={handlePreviewClick}
-            activeConnectionName={activeConnection?.name ?? null}
-            connections={connections}
-            onActivateConnection={handleActivateConnection}
-            onDeleteConnection={handleDeleteConnection}
-            onShareConnection={handleShareConnection}
-            importedTables={[]}
-          />
-
+          <div className="chat-topbar-actions">
+            {activeConnection && (
+              <button className="chat-topbar-btn" onClick={() => setShowPreview(true)} type="button" title="Preview Schema">
+                <Eye size={15} />
+              </button>
+            )}
+            <button
+              className="chat-topbar-btn"
+              onClick={() => setLang(lang === 'vi' ? 'en' : 'vi')}
+              type="button"
+              title="Switch Language"
+            >
+              <Globe size={15} />
+            </button>
+            {user && (
+              <button className="chat-topbar-btn" onClick={handleLogout} type="button" title="Logout">
+                <LogOut size={15} />
+              </button>
+            )}
+          </div>
         </div>
 
-        {/* Full-width Database Preview Container */}
-        {showPreview && (
-          <div className="fade-in-up" style={{ width: '100%', maxWidth: '1600px', margin: '0 auto', padding: '0 24px' }}>
-            <DatabasePreview
-              activeConnectionName={activeConnection?.name ?? null}
-              inline={true}
-              onClose={() => setShowPreview(false)}
-            />
-          </div>
-        )}
-
-        {/* Results Container below Hero */}
-        {(state !== 'idle') && (
-          <div ref={resultsRef} className="hero-results-container fade-in-up mt-8">
-            {state === 'loading' && <LoadingSkeleton />}
-
-            {state === 'error' && (
-              <div className="card error-card fade-in-up" style={{ animation: 'shake 0.4s ease-out' }}>
-                <div className="card-title" style={{ color: 'var(--accent-error)' }}>
-                  {t('result_error')}
+        {/* Messages */}
+        <div className="chat-messages">
+          <div className="chat-messages-inner">
+            {(!activeThread || activeThread.messages.length === 0) ? (
+              <div className="chat-welcome">
+                <div className="chat-welcome-icon">
+                  <Sparkles size={24} />
                 </div>
-                <p className="error-message">{error}</p>
-                <button className="retry-btn" onClick={() => setState('idle')} type="button">
-                  {t('result_retry')}
-                </button>
+                <h2>Ask anything about your data</h2>
+                <p>
+                  {activeConnection
+                    ? `Connected to ${activeConnection.name}. Start asking questions in natural language.`
+                    : 'Connect a database first, then ask questions in natural language to explore your data.'}
+                </p>
               </div>
+            ) : (
+              activeThread.messages.map((msg) => (
+                <ThreadMessageComponent
+                  key={msg.id}
+                  message={msg}
+                  onOptimize={handleOptimize}
+                />
+              ))
             )}
-
-            {state === 'success' && result && (
-              <div className="results-section">
-                {/* SQL + Explanation side by side */}
-                <div className="two-col">
-                  <SqlPreview
-                    sql={manualSql || result.sql_query}
-                    tables={result.metadata?.selected_tables || []}
-                    editable
-                    isRunning={manualRunning}
-                    error={manualError}
-                    onRun={handleManualRun}
-                    onSqlChange={setManualSql}
-                  />
-                  <Explanation text={result.explanation} />
-                </div>
-
-                {/* Agent Pipeline */}
-                <AgentPipeline steps={result.metadata?.intermediate_steps || []} />
-
-                {/* Dashboard logic hidden for now */}
-
-                {/* Data Table */}
-                {showComparison && (
-                  <div className="card fade-in-up">
-                    <div className="card-title">{t('result_comparison')}</div>
-                    <div className="comparison-grid">
-                      <div>
-                        <div className="comparison-label">{t('result_ai')}</div>
-                        <div className="comparison-value">
-                          {result?.data?.row_count ?? 0} {t('result_rows')}
-                        </div>
-                        <div className="comparison-sub">
-                          {result?.metadata?.duration_ms ?? 0} ms
-                        </div>
-                      </div>
-                      <div>
-                        <div className="comparison-label">{t('result_manual')}</div>
-                        <div className="comparison-value">
-                          {manualResult?.data?.row_count ?? 0} {t('result_rows')}
-                        </div>
-                        <div className="comparison-sub">
-                          {manualResult?.metadata?.duration_ms ?? 0} ms
-                        </div>
-                        <div className="comparison-sub">
-                          {rowDeltaLabel}
-                        </div>
-                      </div>
-                    </div>
-                    {columnDiff && (
-                      <div className="comparison-diff">
-                        {columnDiff.added.length === 0 && columnDiff.removed.length === 0 ? (
-                          <div className="comparison-sub">{t('result_columns_match')}</div>
-                        ) : (
-                          <>
-                            {columnDiff.added.length > 0 && (
-                              <div className="comparison-sub">
-                                {t('result_columns_added')}: {formatColumnList(columnDiff.added)}
-                              </div>
-                            )}
-                            {columnDiff.removed.length > 0 && (
-                              <div className="comparison-sub">
-                                {t('result_columns_removed')}: {formatColumnList(columnDiff.removed)}
-                              </div>
-                            )}
-                          </>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {activeResult?.data && activeResult.data.rows && activeResult.data.rows.length > 0 && (
-                  <DataTable
-                    columns={activeResult.data.columns}
-                    rows={activeResult.data.rows}
-                    rowCount={activeResult.data.row_count}
-                    truncated={Boolean(activeResult.metadata?.truncated)}
-                  />
-                )}
-
-                {/* Chart */}
-                {activeResult?.data && activeResult.data.rows && activeResult.data.rows.length > 0 && (
-                  <ChartVisualization
-                    columns={activeResult.data.columns}
-                    rows={activeResult.data.rows}
-                  />
-                )}
-
-                {/* DashboardPanel hidden for now */}
-              </div>
-            )}
+            <div ref={messagesEndRef} />
           </div>
-        )}
+        </div>
 
-        <Footer />
+        {/* Input */}
+        <ChatInput
+          onSubmit={handleSubmit}
+          isLoading={activeThread?.messages.some((m) => m.isLoading) || false}
+          suggestedQuestions={suggestedQuestions}
+          suggestLoading={suggestLoading}
+          placeholder={t('hero_placeholder')}
+        />
       </div>
-    </main>
+
+      {/* Modals */}
+      {showImport && (
+        <DataImport
+          onClose={() => setShowImport(false)}
+          onImportComplete={() => {
+            setShowImport(false);
+            getActiveConnection().then((r) => setActiveConnection(r.success ? (r.connection ?? null) : null)).catch(() => {});
+          }}
+        />
+      )}
+      {showConnections && (
+        <ConnectionSidebar
+          onClose={() => setShowConnections(false)}
+          onActiveChange={(conn) => { setActiveConnection(conn); fetchAllConnections(); }}
+        />
+      )}
+      {shareConnectionId && <ShareConnectionModal connectionId={shareConnectionId} onClose={() => setShareConnectionId(null)} />}
+      {showPreview && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 100, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+          <div style={{ width: '100%', maxWidth: 1200, maxHeight: '85vh', overflow: 'auto', background: '#0d1225', borderRadius: 16, border: '1px solid rgba(255,255,255,0.06)' }}>
+            <DatabasePreview activeConnectionName={activeConnection?.name ?? null} inline onClose={() => setShowPreview(false)} />
+          </div>
+        </div>
+      )}
+      {showOptimizeModal && (
+        <OptimizationModal
+          result={optimizeResult || { success: false, error: optimizeLoading ? 'Analyzing query...' : 'No result' }}
+          originalSql=""
+          onClose={() => { setShowOptimizeModal(false); setOptimizeResult(null); }}
+        />
+      )}
+    </div>
   );
 }

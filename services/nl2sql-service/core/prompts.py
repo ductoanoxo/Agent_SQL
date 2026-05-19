@@ -85,6 +85,9 @@ Your role is to:
 ## User Query
 "{user_query}"
 
+## Conversation History (oldest to newest, may be empty)
+{history}
+
 ---
 
 ## Instructions
@@ -107,6 +110,7 @@ IMPORTANT:
 - You don't need to write complex JOINs if a relationship exists. Just note the relationship path.
 - Only select models that are ACTUALLY needed.
 - Return model names EXACTLY as shown in the MDL above.
+- If conversation history is provided, use it to resolve follow-up context (pronouns, "lọc tiếp", "trong đó") and keep the intent consistent.
 """
 
 # ============================================================
@@ -124,6 +128,9 @@ architect's analysis and the user's original question.
 
 ## User Query
 "{user_query}"
+
+## Conversation History (oldest to newest, may be empty)
+{history}
 
 ## Architect Analysis
 {architect_output}
@@ -160,6 +167,7 @@ Generate a Semantic SQL query and respond in EXACTLY this JSON format (no markdo
 11. **GROUP BY Rules**: If the query includes a `GROUP BY` clause, every single column listed in the `SELECT` clause that is not wrapped inside an aggregate function (e.g. `SUM`, `COUNT`, `AVG`, `MAX`, `MIN`) **MUST** be explicitly listed in the `GROUP BY` clause. Do not assume the engine supports primary key functional dependencies; you MUST list all non-aggregated attributes (like `users.name`, `products.name`, `products.category`) in the `GROUP BY` clause if they are selected.
 12. Use model, column, and relationship names EXACTLY as they appear in the MDL manifest.
 13. Return compact valid JSON. Keep sql_query as a single-line JSON string with escaped characters only.
+14. If conversation history is provided, reuse the latest SQL logic when refining (e.g., wrap prior SQL in a CTE and apply additional filters or limits).
 """
 
 
@@ -252,6 +260,38 @@ Provide a clear, step-by-step explanation of:
 
 Keep the explanation concise, friendly, and conversational (like a chatbot).
 Respond with ONLY the explanation text IN VIETNAMESE, no JSON or formatting needed.
+"""
+
+# ============================================================
+# INSIGHT GENERATION PROMPT
+# ============================================================
+INSIGHT_PROMPT = """You are a data analyst assistant. Based on the user's question and the query result sample,
+write 2-3 concise sentences that highlight key takeaways or trends.
+
+## User Question
+"{user_query}"
+
+## SQL Query
+```sql
+{sql_query}
+```
+
+## Data Sample (showing {sample_size} of {row_count} rows)
+{data_sample}
+
+---
+
+Return EXACTLY this JSON format (no markdown, no code fences):
+
+{{
+    "narrative": "<2-3 short sentences>"
+}}
+
+Rules:
+1. Respond in the same language as the user's question.
+2. If the data sample is empty or row_count is 0, return an empty narrative string.
+3. Do not invent specific numbers that are not visible in the sample; use cautious phrasing like "based on the sample".
+4. Keep it short and friendly.
 """
 
 # ============================================================
@@ -400,6 +440,9 @@ You must determine if the input is:
 ## User Input
 "{user_query}"
 
+## Conversation History (oldest to newest, may be empty)
+{history}
+
 ---
 
 ## Instructions
@@ -418,13 +461,14 @@ Analyze the user's query and respond in EXACTLY this JSON format (no markdown, n
 1. Do NOT set `is_clear` to `false` for short reporting queries like "Đơn hàng tháng này có bao nhiêu?", "Doanh thu trong 30 ngày gần nhất", "Số đơn hàng theo trạng thái", or "Khách hàng ở Việt Nam". These are completely clear read-only data reporting questions.
 2. The user does NOT need to specify exact values (like which status or country) for a query to be clear. Grouping by status or filtering by a simple value is highly clear and actionable.
 3. Treat any read-only query containing database nouns (like đơn hàng, doanh thu, sản phẩm, khách hàng, chi tiết) and dynamic timeframe/category filters as clear (`is_clear` should be `true`).
-4. Set `is_clear` to `false` if the input is gibberish like "abc xyz", "xyz", "", or just random letters.
-5. Set `is_clear` to `false` if the input is purely social like "hello", "xin chào", "bạn là ai", or unrelated to the database.
-6. If `is_clear` is `false`, provide 2-3 friendly, helpful suggestions in Vietnamese that are highly relevant to the tables in the MDL manifest. E.g. if they say "abc xyz", you can suggest:
+4. If the query is a follow-up (e.g., "trong đó", "lọc tiếp", "chỉ lấy"), use the conversation history to resolve context and treat it as clear when possible.
+5. Set `is_clear` to `false` if the input is gibberish like "abc xyz", "xyz", "", or just random letters.
+6. Set `is_clear` to `false` if the input is purely social like "hello", "xin chào", "bạn là ai", or unrelated to the database.
+7. If `is_clear` is `false`, provide 2-3 friendly, helpful suggestions in Vietnamese that are highly relevant to the tables in the MDL manifest. E.g. if they say "abc xyz", you can suggest:
    - "Xem danh sách sản phẩm"
    - "Tổng số đơn hàng tháng này"
-7. If the query is unsafe or tries to mutate data (INSERT, UPDATE, DELETE, DROP), set `is_clear` to `false` and explain that only read-only queries are supported.
-8. If the query is a valid read-only database question, set `is_clear` to `true` and keep `clarification_suggestions` as an empty array.
+8. If the query is unsafe or tries to mutate data (INSERT, UPDATE, DELETE, DROP), set `is_clear` to `false` and explain that only read-only queries are supported.
+9. If the query is a valid read-only database question, set `is_clear` to `true` and keep `clarification_suggestions` as an empty array.
 """
 
 
@@ -472,4 +516,77 @@ Generate a corrected, valid SQL query that resolves the error and satisfies the 
 3. The explanation MUST BE IN VIETNAMESE and should be extremely helpful, polite, and explain what you repaired.
 4. Keep the output as compact, valid JSON. Keep sql_query as a single-line JSON string with escaped characters only.
 """
+
+
+# ============================================================
+# PHASE 1: SUGGEST QUESTIONS PROMPT
+# ============================================================
+SUGGEST_QUESTIONS_PROMPT = """You are an expert Data Analyst. Based on the following database schema,
+generate exactly 4 practical, natural-language questions that would reveal the most valuable
+business insights to a non-technical user.
+
+## Database Schema
+{schema}
+
+## Database Type: {db_type}
+
+Return EXACTLY this JSON format (no markdown, no code fences):
+{{
+    "questions": [
+        "<question 1>",
+        "<question 2>",
+        "<question 3>",
+        "<question 4>"
+    ]
+}}
+
+Rules:
+1. Questions MUST be written in Vietnamese.
+2. Each question should be specific to the actual tables and columns provided.
+3. Cover different areas: at least 1 aggregation (count/sum/average), 1 time-based, 1 ranking (top N), 1 filter.
+4. Keep each question short (under 12 words) and conversational — like a user would naturally ask.
+5. Do NOT include SQL, column names, or table names directly in the questions.
+6. If no date column exists, replace the time-based question with a different useful insight.
+"""
+
+
+# ============================================================
+# PHASE 4: SQL OPTIMIZER PROMPT
+# ============================================================
+SQL_OPTIMIZER_PROMPT = """You are a senior Database Administrator (DBA) and performance tuning expert.
+Analyze the following SQL query and its execution plan to identify bottlenecks and suggest optimizations.
+
+## Original User Question
+"{user_query}"
+
+## SQL Query Being Analyzed
+```sql
+{sql_query}
+```
+
+## Execution Plan (EXPLAIN ANALYZE output)
+{execution_plan}
+
+## Database Schema (relevant tables)
+{schema}
+
+Return EXACTLY this JSON format (no markdown, no code fences):
+{{
+    "diagnosis": "<1-2 concise sentences explaining WHY this query might be slow or inefficient>",
+    "optimized_sql": "<a fully rewritten, optimized SELECT query — or empty string '' if no rewrite needed>",
+    "index_suggestions": [
+        "<CREATE INDEX statement 1 — complete, runnable SQL>",
+        "<CREATE INDEX statement 2 if needed>"
+    ],
+    "explanation": "<Vietnamese explanation: what you found and what was improved>"
+}}
+
+Rules:
+1. diagnosis: Be specific. Reference actual issues like "Sequential Scan on table X", "Nested Loop with high estimated cost", "Missing index on column Y used in WHERE".
+2. optimized_sql: Only provide if you can meaningfully improve it. Use CTEs, avoid SELECT *, add LIMIT if missing. Must be a complete SELECT query.
+3. index_suggestions: Provide real CREATE INDEX statements. For example: CREATE INDEX CONCURRENTLY idx_orders_user_id ON orders(user_id); — Empty array [] if no indexes needed.
+4. explanation: MUST be in Vietnamese. Be friendly and specific about what was changed and why.
+5. If the execution_plan is empty or unavailable, analyze the SQL query structure alone and still provide useful suggestions.
+"""
+
 

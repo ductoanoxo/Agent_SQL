@@ -8,6 +8,7 @@ class GatewayResult:
     success: bool = False
     sql_query: str = ""
     explanation: str = ""
+    narrative: str = ""
     data: dict = field(default_factory=dict)
     metadata: dict = field(default_factory=dict)
     error: str | None = None

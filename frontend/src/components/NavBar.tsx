@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -14,6 +14,8 @@ interface NavBarProps {
 
 export default function NavBar({ onConnectClick }: NavBarProps) {
   const [user, setUser] = useState<any>(null);
+  const [showUserMenu, setShowUserMenu] = useState(false);
+  const userMenuRef = useRef<HTMLDivElement | null>(null);
   const supabase = createClient();
   const router = useRouter();
   const { lang, setLang, t } = useLang();
@@ -27,7 +29,17 @@ export default function NavBar({ onConnectClick }: NavBarProps) {
       setUser(session?.user ?? null);
     });
 
-    return () => subscription.unsubscribe();
+    const handleClickOutside = (e: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
+        setShowUserMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+
+    return () => {
+      subscription.unsubscribe();
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
   }, [supabase.auth]);
 
   const handleLogout = async () => {
@@ -63,7 +75,7 @@ export default function NavBar({ onConnectClick }: NavBarProps) {
 
         {/* Right side buttons */}
         <div className="hero-auth-buttons">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
             {/* Language Toggle */}
             <button
               onClick={toggleLang}
@@ -76,15 +88,52 @@ export default function NavBar({ onConnectClick }: NavBarProps) {
             </button>
 
             {user ? (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-secondary)' }}>
-                  <User size={18} />
-                  <span style={{ fontSize: '14px', fontWeight: 500 }}>{user.email}</span>
-                </div>
-                <button onClick={handleLogout} className="hero-btn-login" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <LogOut size={16} />
-                  {t('nav_logout')}
+              <div style={{ position: 'relative' }} ref={userMenuRef}>
+                <button
+                  onClick={() => setShowUserMenu(!showUserMenu)}
+                  className="user-profile-trigger"
+                  title={user.email}
+                >
+                  <div className="user-avatar-circle">
+                    {user.email.charAt(0).toUpperCase()}
+                  </div>
+                  <span className="user-profile-name">
+                    {user.email.split('@')[0]}
+                  </span>
+                  <svg
+                    width="10"
+                    height="10"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="4"
+                    className={`chevron-icon ${showUserMenu ? 'open' : ''}`}
+                    style={{ transition: 'transform 0.2s ease', marginLeft: '2px' }}
+                  >
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
                 </button>
+
+                {showUserMenu && (
+                  <div className="user-profile-dropdown">
+                    <div className="user-dropdown-info">
+                      <div className="user-dropdown-avatar">
+                        {user.email.charAt(0).toUpperCase()}
+                      </div>
+                      <div className="user-dropdown-meta">
+                        <span className="user-dropdown-name">{user.email.split('@')[0]}</span>
+                        <span className="user-dropdown-email">{user.email}</span>
+                      </div>
+                    </div>
+                    
+                    <div className="user-dropdown-divider" />
+                    
+                    <button onClick={handleLogout} className="user-dropdown-logout-btn">
+                      <LogOut size={15} />
+                      <span>{t('nav_logout')}</span>
+                    </button>
+                  </div>
+                )}
               </div>
             ) : (
               <>

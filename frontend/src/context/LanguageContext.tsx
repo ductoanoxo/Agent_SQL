@@ -50,6 +50,8 @@ export const translations = {
     result_columns_match: 'Columns: match',
     result_columns_added: 'Columns added',
     result_columns_removed: 'Columns removed',
+    insight_title: 'AI Insights',
+    insight_caption: 'Sampled {sample} of {total} rows',
 
     // Auth
     auth_welcome: 'Welcome back!',
@@ -147,6 +149,8 @@ export const translations = {
     result_columns_match: 'Cột: khớp',
     result_columns_added: 'Cột được thêm',
     result_columns_removed: 'Cột bị xóa',
+    insight_title: 'Phân tích dữ liệu (AI Insights)',
+    insight_caption: 'Lấy mẫu {sample}/{total} hàng',
 
     // Auth
     auth_welcome: 'Chào mừng trở lại!',

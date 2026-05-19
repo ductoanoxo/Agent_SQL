@@ -5,10 +5,16 @@ export interface AgentStep {
   raw_output?: Record<string, unknown> | string | null;
 }
 
+export interface ChatTurn {
+  user_query: string;
+  sql_generated: string;
+}
+
 export interface AskResponse {
   success: boolean;
   sql_query: string;
   explanation: string;
+  narrative?: string;
   data: {
     columns: string[];
     rows: Record<string, unknown>[];
@@ -89,4 +95,27 @@ export interface TranscriptionResponse {
   language?: string | null;
   duration?: number | null;
   error?: string | null;
+}
+
+// ── Thread-based Chat Types ─────────────────────────────────────────────────
+
+export interface ThreadMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;           // User question text or assistant explanation
+  timestamp: string;
+  /** Only present on assistant messages */
+  response?: AskResponse | null;
+  /** Loading state for assistant messages */
+  isLoading?: boolean;
+  /** Error message if failed */
+  error?: string | null;
+}
+
+export interface Thread {
+  id: string;
+  title: string;
+  messages: ThreadMessage[];
+  createdAt: string;
+  updatedAt: string;
 }

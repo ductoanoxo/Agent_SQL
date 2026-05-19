@@ -1,5 +1,7 @@
 """API Gateway router."""
 
+import logging
+import httpx
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 from schemas.gateway_schemas import (
     AskRequest, AskResponse,
@@ -21,6 +23,12 @@ from services.dashboard_service import dashboard_service
 from services.speech_service import SpeechToTextError, speech_to_text_service
 from core.history import history_manager
 from core.auth import get_user_id, get_user_email
+from core.config import get_settings
+
+logger = logging.getLogger(__name__)
+settings = get_settings()
+
+
 
 router = APIRouter()
 
@@ -28,11 +36,18 @@ router = APIRouter()
 @router.post("/ask", response_model=AskResponse)
 async def ask_question(request: AskRequest, user_id: str = Depends(get_user_id), email: str | None = Depends(get_user_email)):
     """Main endpoint: ask a question in natural language."""
-    result = await gateway_service.ask(request.question, connection_id=request.connection_id, user_id=user_id, user_email=email)
+    result = await gateway_service.ask(
+        request.question,
+        connection_id=request.connection_id,
+        user_id=user_id,
+        user_email=email,
+        history=[h.model_dump() for h in request.history],
+    )
     return AskResponse(
         success=result.success,
         sql_query=result.sql_query,
         explanation=result.explanation,
+        narrative=result.narrative,
         data=result.data,
         metadata=result.metadata,
         error=result.error,
@@ -167,3 +182,88 @@ async def refresh_dashboard(
         return DashboardRefreshResponse(success=True, results=results)
     except Exception as e:
         return DashboardRefreshResponse(success=False, error=str(e))
+
+
+@router.post("/suggest-questions")
+async def suggest_questions(
+    request: dict,
+    user_id: str = Depends(get_user_id),
+    email: str | None = Depends(get_user_email),
+):
+    """Phase 1: Proxy suggest-questions call to NL2SQL service."""
+    try:
+        schema_text = request.get("schema_text", "")
+        db_type = request.get("db_type", "postgresql")
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            resp = await client.post(
+                f"{settings.NL2SQL_SERVICE_URL}/suggest-questions",
+                json={"schema_text": schema_text, "db_type": db_type},
+            )
+            return resp.json()
+    except Exception as e:
+        return {"success": False, "questions": [], "error": str(e)}
+
+
+@router.post("/query/optimize")
+async def optimize_query(
+    request: dict,
+    user_id: str = Depends(get_user_id),
+):
+    """Phase 4: Get EXPLAIN plan + call NL2SQL optimizer agent."""
+    sql_query = request.get("sql_query", "")
+    user_query = request.get("user_query", "")
+    connection_id = request.get("connection_id")
+
+    if not sql_query:
+        return {"success": False, "error": "sql_query is required"}
+
+    execution_plan = ""
+
+    # Step 1: Try to get EXPLAIN ANALYZE from Query Service (PostgreSQL only)
+    try:
+        connection_params = None
+        if connection_id:
+            connection_params = await gateway_service._get_connection_params(
+                connection_id, user_id
+            )
+
+        db_type = (connection_params or {}).get("db_type", "")
+        if db_type in {"postgresql", "supabase"}:
+            query_payload: dict = {"sql_query": f"EXPLAIN (ANALYZE, FORMAT TEXT) {sql_query}"}
+            if connection_params:
+                query_payload["connection_params"] = connection_params
+
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                plan_resp = await client.post(
+                    f"{settings.QUERY_SERVICE_URL}/execute",
+                    json=query_payload,
+                )
+                plan_data = plan_resp.json()
+                if plan_data.get("success") and plan_data.get("rows"):
+                    rows = plan_data["rows"]
+                    # EXPLAIN output is typically a single column with text rows
+                    plan_lines = []
+                    for row in rows:
+                        vals = list(row.values())
+                        if vals:
+                            plan_lines.append(str(vals[0]))
+                    execution_plan = "\n".join(plan_lines)
+    except Exception as e:
+        logger.warning(f"[Gateway] Could not get EXPLAIN plan: {e}")
+
+    # Step 2: Call NL2SQL optimizer
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            opt_resp = await client.post(
+                f"{settings.NL2SQL_SERVICE_URL}/optimize-sql",
+                json={
+                    "user_query": user_query,
+                    "sql_query": sql_query,
+                    "execution_plan": execution_plan,
+                    "schema_hint": "",
+                },
+            )
+            return opt_resp.json()
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+

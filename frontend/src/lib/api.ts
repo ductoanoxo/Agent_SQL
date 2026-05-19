@@ -1,4 +1,4 @@
-import { AskResponse, Dashboard, DashboardRefreshResponse, SpeechModel, TranscriptionResponse } from '@/types';
+import { AskResponse, ChatTurn, Dashboard, DashboardRefreshResponse, SpeechModel, TranscriptionResponse } from '@/types';
 import { createClient } from '@/lib/supabase';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
@@ -23,12 +23,19 @@ function getSelectedConnectionId(): string | null {
   return null;
 }
 
-export async function askQuestion(question: string, connectionId?: string): Promise<AskResponse> {
-  const connId = connectionId || getSelectedConnectionId();
+export async function askQuestion(
+  question: string,
+  options?: { connectionId?: string; history?: ChatTurn[] },
+): Promise<AskResponse> {
+  const connId = options?.connectionId || getSelectedConnectionId();
   const res = await fetch(`${API_URL}/ask`, {
     method: 'POST',
     headers: await getAuthHeaders(),
-    body: JSON.stringify({ question, connection_id: connId }),
+    body: JSON.stringify({
+      question,
+      connection_id: connId,
+      history: options?.history || [],
+    }),
   });
   if (!res.ok) throw new Error(`API error: ${res.status} ${res.statusText}`);
   return res.json();
@@ -287,3 +294,44 @@ export async function updateDashboard(dashboardId: string, payload: {
   if (!res.ok) throw new Error(`API error: ${res.status} ${res.statusText}`);
   return res.json();
 }
+
+// ── Phase 1: Auto-suggest Questions ─────────────────────────────────────────
+
+export async function suggestQuestions(schemaText: string, dbType: string = 'postgresql'): Promise<{
+  success: boolean;
+  questions: string[];
+  error?: string;
+}> {
+  const res = await fetch(`${API_URL}/suggest-questions`, {
+    method: 'POST',
+    headers: await getAuthHeaders(),
+    body: JSON.stringify({ schema_text: schemaText, db_type: dbType }),
+  });
+  if (!res.ok) return { success: false, questions: [] };
+  return res.json();
+}
+
+// ── Phase 4: SQL Self-Optimization ──────────────────────────────────────────
+
+export async function optimizeQuery(payload: {
+  sql_query: string;
+  user_query?: string;
+  connection_id?: string | null;
+}): Promise<{
+  success: boolean;
+  diagnosis?: string;
+  optimized_sql?: string;
+  index_suggestions?: string[];
+  explanation?: string;
+  error?: string;
+}> {
+  const connId = payload.connection_id || getSelectedConnectionId();
+  const res = await fetch(`${API_URL}/query/optimize`, {
+    method: 'POST',
+    headers: await getAuthHeaders(),
+    body: JSON.stringify({ ...payload, connection_id: connId }),
+  });
+  if (!res.ok) return { success: false, error: `API error: ${res.status}` };
+  return res.json();
+}
+

@@ -3,15 +3,22 @@
 from pydantic import BaseModel, Field
 from typing import Optional
 
+class ChatTurn(BaseModel):
+    user_query: str = Field(..., description="User question from a previous turn")
+    sql_generated: str = Field(..., description="SQL generated for the previous turn")
+
+
 class AskRequest(BaseModel):
     question: str = Field(..., description="Natural language question about the data")
     connection_id: Optional[str] = Field(default=None, description="ID of the database connection to use")
+    history: list[ChatTurn] = Field(default_factory=list, description="Recent conversation turns for context")
 
 
 class AskResponse(BaseModel):
     success: bool
     sql_query: str = ""
     explanation: str = ""
+    narrative: str = ""
     data: dict = Field(default_factory=dict)
     metadata: dict = Field(default_factory=dict)
     error: str | None = None

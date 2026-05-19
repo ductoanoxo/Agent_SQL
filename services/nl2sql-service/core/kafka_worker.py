@@ -47,7 +47,13 @@ async def _process(msg_value: dict, producer: AIOKafkaProducer) -> None:
         else:
             query = msg_value.get("query", "")
             connection_params = msg_value.get("connection_params")
-            result = await asyncio.to_thread(nl2sql_service.generate_sql, query, connection_params)
+            history = msg_value.get("history")
+            result = await asyncio.to_thread(
+                nl2sql_service.generate_sql,
+                query,
+                connection_params,
+                history,
+            )
             response = {
                 "correlation_id": correlation_id,
                 "success": result.success,

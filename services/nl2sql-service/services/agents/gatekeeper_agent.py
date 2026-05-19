@@ -16,13 +16,14 @@ class GatekeeperAgent:
         self._llm = llm_client
         self.prompt_template = GATEKEEPER_AGENT_PROMPT
 
-    def run(self, user_query: str, schema: str | None = None) -> GatekeeperOutput:
+    def run(self, user_query: str, schema: str | None = None, history: str = "None") -> GatekeeperOutput:
         """Evaluate if the user query is clear, database-related, and safe."""
         logger.info(f"[GatekeeperAgent] Filtering user input: '{user_query}'")
 
         prompt = self.prompt_template.format(
             schema=schema or get_schema(),
             user_query=user_query,
+            history=history,
         )
 
         try:
