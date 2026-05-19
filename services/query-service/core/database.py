@@ -376,7 +376,24 @@ class DatabaseManager:
         import urllib.parse
         import json
         from bson import json_util
+        from typing import Any
         
+        # Clean up potential Markdown escapes like \$ or \\$
+        query_string = query_string.replace("\\$", "$").replace("\\\\$", "$")
+        
+        def _clean_pipeline_references(obj: Any) -> Any:
+            if isinstance(obj, dict):
+                new_dict = {}
+                for k, v in obj.items():
+                    if k == "from" and isinstance(v, str) and "." in v:
+                        new_dict[k] = v.split(".", 1)[1]
+                    else:
+                        new_dict[k] = _clean_pipeline_references(v)
+                return new_dict
+            elif isinstance(obj, list):
+                return [_clean_pipeline_references(x) for x in obj]
+            return obj
+            
         # 1. Parse the MQL JSON payload
         try:
             mql = json.loads(query_string)
@@ -384,6 +401,9 @@ class DatabaseManager:
             pipeline = mql.get("pipeline", [])
             if not collection_name:
                 raise ValueError("MongoDB query JSON must contain a 'collection' field.")
+            
+            # Clean pipeline references (e.g. database prefixes in $lookup.from)
+            pipeline = _clean_pipeline_references(pipeline)
         except json.JSONDecodeError as e:
             logger.error(f"Failed to parse MongoDB query JSON: {e}")
             raise ValueError(f"Invalid MQL format. Expected JSON. Error: {e}")

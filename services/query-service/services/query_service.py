@@ -36,13 +36,16 @@ class QueryService:
         # MongoDB Execution Routing
         if db_type == "mongodb":
             try:
+                # Clean up potential Markdown escapes like \$ or \\$
+                cleaned_sql = sql.replace("\\$", "$").replace("\\\\$", "$")
+                
                 # Validate the query structure is a valid MQL JSON payload
-                mql = json.loads(sql)
+                mql = json.loads(cleaned_sql)
                 if not mql.get("collection"):
                     return QueryResult(success=False, error="MongoDB query JSON must contain a 'collection' field.")
                 
                 start = time.perf_counter()
-                result = db_manager.execute_mongodb_query(sql, active)
+                result = db_manager.execute_mongodb_query(cleaned_sql, active)
                 duration_ms = int((time.perf_counter() - start) * 1000)
                 
                 return QueryResult(

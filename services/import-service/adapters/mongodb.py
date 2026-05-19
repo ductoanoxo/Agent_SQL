@@ -158,18 +158,62 @@ class MongoDBAdapter(BaseAdapter):
                 continue
                 
             for coll_name in collections:
-                sample = db[coll_name].find_one()
+                try:
+                    samples = list(db[coll_name].find().limit(50))
+                except Exception:
+                    samples = []
+                sample = samples[0] if samples else None
                 columns = []
                 
                 if sample:
-                    # Sử dụng hàm _flatten_doc có sẵn để làm phẳng các document lồng nhau
-                    flat = _flatten_doc(sample)
-                    for k, v in flat.items():
-                        columns.append({
+                    # Collect all unique values per flattened key from the 50 samples
+                    flat_samples = [_flatten_doc(s) for s in samples]
+                    # Find all keys
+                    all_keys = []
+                    seen_keys = set()
+                    for fs in flat_samples:
+                        for key in fs.keys():
+                            if key not in seen_keys:
+                                all_keys.append(key)
+                                seen_keys.add(key)
+                                
+                    for k in all_keys:
+                        # Find the type of the first non-None value and distinct values
+                        first_val = None
+                        unique_vals = set()
+                        for fs in flat_samples:
+                            val = fs.get(k)
+                            if val is not None:
+                                if first_val is None:
+                                    first_val = val
+                                # Exclude very long strings from unique_vals to save memory
+                                if not isinstance(val, str) or len(val) < 50:
+                                    unique_vals.add(val)
+                                
+                        if first_val is None:
+                            col_type = "STR"
+                        else:
+                            col_type = type(first_val).__name__.upper()
+                            
+                        # Generate description/comment with sample values
+                        comment = ""
+                        if unique_vals:
+                            if col_type == "STR" and len(unique_vals) <= 6:
+                                comment = f"Sample values: {', '.join(sorted(map(str, unique_vals)))}"
+                            else:
+                                val_str = str(first_val)
+                                if len(val_str) > 100:
+                                    val_str = val_str[:97] + "..."
+                                comment = f"Sample value: {val_str}"
+                                
+                        col_def = {
                             "name": k,
-                            "type": type(v).__name__.upper(),
+                            "type": col_type,
                             "is_calculated": False
-                        })
+                        }
+                        if comment:
+                            col_def["comment"] = comment
+                        columns.append(col_def)
                 else:
                     # Dự phòng cho collection trống
                     columns.append({

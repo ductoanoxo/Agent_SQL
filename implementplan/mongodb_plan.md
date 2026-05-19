@@ -23,7 +23,12 @@ Do đó, luồng xử lý MongoDB được thiết kế chuyên biệt như sau:
 ### Phase 1: Tạo Schema MDL cho MongoDB trong Import Service
 
 #### [MODIFY] `services/import-service/adapters/mongodb.py`
-Bổ sung phương thức `generate_mdl` để tự động quét toàn bộ collection phi hệ thống, lấy mẫu document đầu tiên của mỗi collection để xác định cấu trúc dữ liệu và ánh xạ thành MDL Manifest định dạng JSON.
+Bổ sung phương thức `generate_mdl` để tự động quét toàn bộ collection phi hệ thống, lấy mẫu các document đầu tiên của mỗi collection để xác định cấu trúc dữ liệu và ánh xạ thành MDL Manifest định dạng JSON.
+
+* **Cải tiến & Làm giàu Metadata (MDL Enrichment):** 
+  * Cải tiến cơ chế quét schema: thay vì lấy 1 document ngẫu nhiên, hệ thống sẽ lấy mẫu **50 documents** từ mỗi collection.
+  * Tự động trích xuất tập các giá trị độc bản (distinct values) đối với các trường kiểu chuỗi (String) có tính phân loại cao (số lượng giá trị khác nhau `<= 6` như `status`, `role`, `category`,...).
+  * Ghi các giá trị mẫu này vào trường `"comment"` của cột trong MDL Manifest (ví dụ: `"comment": "Sample values: confirmed, pending"`). Cách này giúp Agent LLM tự so khớp các từ đồng nghĩa (như dịch "thành công" thành `"confirmed"`) dựa trên thực tế dữ liệu của database mà không cần cấu hình thủ công.
 
 ---
 
@@ -47,9 +52,11 @@ Truyền cờ `is_mongo` vào tất cả các lời gọi agent (Architect, Gene
 
 ### Phase 3: Điều hướng và Thực thi MQL trong Query Service
 
-#### [MODIFY] `services/query-service/services/query_service.py`
+#### [MODIFY] `services/query-service/services/query_service.py` & `core/database.py`
 1. Đảm bảo cờ `db_type_active != "mongodb"` khi gọi `SessionContext` của `wren-core-py` để tránh dịch Semantic SQL lỗi.
 2. Thêm nhánh riêng biệt để thực thi và validate JSON MQL đối với kết nối MongoDB thông qua hàm `_exec_mongodb` chuyên dụng. Hàm này sẽ xác thực cấu trúc JSON và sử dụng `pymongo` (trong `database.py`) để chạy pipeline.
+3. **Làm sạch cú pháp truy vấn (Query String Sanitization):** Tự động phát hiện và loại bỏ các ký tự escape dấu đô-la (`\$` hoặc `\\$`) do LLM sinh ra khi bọc ký tự đặc biệt trong Markdown, giải quyết triệt để lỗi `JSONDecodeError: Invalid \escape` khi backend parse JSON.
+4. **Xử lý Lookup đa-database (Cross-database Lookup Handling):** Khi thực thi pipeline MQL, hệ thống sẽ tự động quét qua các khối `$lookup` và bóc tách tiền tố tên database nếu có trong thuộc tính `"from"` (ví dụ: chuyển đổi `"from": "microbooks_orders.users"` thành `"from": "users"` khi đang đứng trong database `microbooks_orders`), tránh lỗi MongoDB tìm sai bảng hoặc trả về 0 kết quả.
 
 ---
 
