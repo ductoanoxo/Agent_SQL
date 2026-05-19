@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Implementation Plan: Cloud Database Connection & Connection String</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #6366f1;
+            --primary-dark: #4f46e5;
+            --bg: #f5f3ff;
+            --card-bg: #ffffff;
+            --text-main: #1e1b4b;
+            --text-muted: #475569;
+            --danger: #ef4444;
+            --success: #10b981;
+            --accent: #f8fafc;
+            --warning: #f59e0b;
+            --info: #3b82f6;
+        }
+        * { box-sizing: border-box; }
+        body { font-family: 'Inter', sans-serif; background-color: var(--bg); color: var(--text-main); line-height: 1.6; margin: 0; padding: 0; }
+        .container { max-width: 960px; margin: 40px auto; padding: 40px; background: var(--card-bg); border-radius: 16px; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.1); }
+        header { border-bottom: 2px solid #eef2ff; margin-bottom: 30px; padding-bottom: 20px; }
+        h1 { font-size: 2.2rem; font-weight: 700; color: var(--primary); margin: 0 0 10px 0; }
+        .meta { display: flex; gap: 16px; flex-wrap: wrap; font-size: 0.9rem; color: var(--text-muted); margin-top: 10px; }
+        .badge { padding: 4px 12px; border-radius: 9999px; font-weight: 600; text-transform: uppercase; font-size: 0.72rem; }
+        .badge-purple { background: #e0e7ff; color: var(--primary); }
+        .badge-warning { background: #fef3c7; color: var(--warning); }
+        .badge-success { background: #d1fae5; color: #059669; }
+        .badge-danger  { background: #fee2e2; color: var(--danger); }
+        h2 { font-size: 1.45rem; margin-top: 42px; border-left: 4px solid var(--primary); padding-left: 14px; color: var(--text-main); }
+        h3 { font-size: 1.1rem; color: var(--primary-dark); margin-bottom: 8px; }
+        .step { margin-bottom: 28px; padding: 24px; background: #fafafa; border-radius: 12px; border: 1px solid #e2e8f0; }
+        .step-header { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+        .step-num { width: 32px; height: 32px; border-radius: 50%; background: var(--primary); color: white; font-weight: 700; display: flex; align-items: center; justify-content: center; font-size: 0.9rem; flex-shrink: 0; }
+        .prompt-box { background: #0f172a; color: #f1f5f9; padding: 20px; border-radius: 8px; font-family: 'Courier New', Courier, monospace; font-size: 0.85rem; line-height: 1.7; position: relative; margin-top: 16px; border-left: 4px solid var(--primary); white-space: pre-wrap; }
+        .prompt-box::before { content: "PROMPT GỬI AI AGENT"; position: absolute; top: -11px; right: 15px; background: var(--primary); color: white; padding: 2px 10px; font-size: 0.68rem; border-radius: 4px; font-family: 'Inter', sans-serif; font-weight: 700; letter-spacing: 0.05em; }
+        table { width: 100%; border-collapse: collapse; margin: 18px 0; border-radius: 10px; overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+        th { background: var(--primary); color: white; padding: 12px 16px; text-align: left; font-size: 0.9rem; }
+        td { padding: 11px 16px; border-bottom: 1px solid #f1f5f9; font-size: 0.9rem; }
+        tr:last-child td { border-bottom: none; }
+        tr:nth-child(even) td { background: #f8fafc; }
+        .checklist { list-style: none; padding: 0; margin: 0; }
+        .checklist li { display: flex; align-items: flex-start; gap: 12px; padding: 10px 14px; background: #fff; border: 1px solid #e8edf3; margin-bottom: 7px; border-radius: 8px; font-size: 0.9rem; }
+        .checklist li.done { background: #f0fdf4; border-color: #bbf7d0; }
+        .checkbox { width: 20px; height: 20px; border: 2px solid var(--primary); border-radius: 4px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: bold; color: var(--primary); margin-top: 1px; }
+        .checkbox.checked { background: #e0e7ff; border-color: var(--primary); }
+        .checkbox.checked::after { content: "✓"; }
+        .arch-box { background: #0f172a; color: #94a3b8; padding: 22px; border-radius: 10px; font-family: 'Courier New', Courier, monospace; font-size: 0.82rem; line-height: 1.8; overflow-x: auto; white-space: pre; margin: 16px 0; }
+        .arch-box .highlight { color: #a5f3fc; }
+        .arch-box .arrow { color: #818cf8; }
+        .progress-bar-wrap { background: #e0e7ff; border-radius: 9999px; height: 10px; overflow: hidden; margin: 8px 0 4px; }
+        .progress-bar { height: 100%; border-radius: 9999px; background: linear-gradient(90deg, var(--primary), #818cf8); transition: width 0.5s; }
+        .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin: 20px 0; }
+        .kpi-card { background: #f5f3ff; border: 1px solid #e0e7ff; border-radius: 12px; padding: 18px; text-align: center; }
+        .kpi-value { font-size: 2rem; font-weight: 700; color: var(--primary); }
+        .kpi-label { font-size: 0.82rem; color: var(--text-muted); margin-top: 4px; }
+        .status-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+        .dot-ok { background: var(--success); }
+        .dot-warn { background: var(--warning); }
+        .dot-err { background: var(--danger); }
+        .task-tag { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 0.72rem; font-weight: 600; margin-left: 8px; background: #e0e7ff; color: var(--primary); }
+        footer { text-align: center; margin-top: 60px; color: var(--text-muted); font-size: 0.83rem; border-top: 1px solid #eef2ff; padding-top: 20px; }
+        .file-ref { font-family: 'Courier New', monospace; font-size: 0.82rem; background: #f1f5f9; padding: 2px 7px; border-radius: 4px; color: #334155; }
+    </style>
+</head>
+<body>
+<div class="container">
+
+    <header>
+        <h1>Implementation Plan<br>Cloud Database Connection & Connection String</h1>
+        <p style="color: var(--text-muted); margin: 8px 0 0;">Kết nối an toàn đến cloud database (PostgreSQL, MySQL, MongoDB, Supabase, AWS RDS) qua Connection String hoặc form thông tin.</p>
+        <div class="meta">
+            <span class="badge badge-purple">Agent SQL</span>
+            <span class="badge badge-warning">Đang triển khai</span>
+            <span>📅 Cập nhật: 19/05/2026</span>
+            <span>🗂 Module: Import Service + Query Service</span>
+        </div>
+    </header>
+
+    <!-- OVERVIEW -->
+    <h2>1. Tổng quan</h2>
+    <p>Module <strong>Cloud Database Connection</strong> là cửa ngõ kết nối Agent SQL đến các cloud/remote database. Người dùng có thể paste một Connection String URI hoặc điền form host/port/credentials. Hệ thống tự động:</p>
+    <ul>
+        <li>Validate & normalize URI (xử lý ký tự đặc biệt trong password)</li>
+        <li>Kết nối thử và trích xuất schema (tables, columns, types)</li>
+        <li>Đăng ký connection, tạo MDL manifest cho NL2SQL</li>
+        <li>Thực thi query read-only trực tiếp trên remote DB — <strong>dữ liệu KHÔNG được sao chép</strong></li>
+    </ul>
+
+    <!-- ARCH -->
+    <h2>2. Kiến trúc</h2>
+    <div class="arch-box">┌─────────────────────────────────────────────────────────────────────┐
+│                    <span class="highlight">FRONTEND (Next.js)</span>                                   │
+│  DataImport.tsx — URI Input / Form Input / Table Selector           │
+│  ConnectionSidebar.tsx — Manage saved connections                   │
+└──────────────────────────────┬──────────────────────────────────────┘
+                               <span class="arrow">│ POST /import/test-connection</span>
+                               <span class="arrow">│ POST /import/list-sources</span>
+                               <span class="arrow">│ POST /import/execute</span>
+                               ▼
+┌─────────────────────────────────────────────────────────────────────┐
+│              <span class="highlight">API GATEWAY (FastAPI :8000)</span>                             │
+│  Inject X-User-ID → proxy to Import Service                        │
+└──────────────────────────────┬──────────────────────────────────────┘
+                               ▼
+┌─────────────────────────────────────────────────────────────────────┐
+│          <span class="highlight">IMPORT SERVICE (FastAPI :8001)</span>                          │
+│                                                                     │
+│  ┌─────────────────────────────────────────────────────────────┐   │
+│  │              Database Adapters                              │   │
+│  │  postgresql.py  mysql.py  mongodb.py  redis.py  ...        │   │
+│  │  _normalize_uri()  test_connection()  list_sources()        │   │
+│  │  generate_mdl()                                            │   │
+│  └────────────────────────┬────────────────────────────────────┘   │
+│                           ▼                                        │
+│  ┌─────────────────────────────────────────────────────────────┐   │
+│  │         Connection Service                                  │   │
+│  │  parse_connection_string()  find_by_params()               │   │
+│  │  create()  activate()  get_active_raw()                    │   │
+│  └────────────────────────┬────────────────────────────────────┘   │
+└───────────────────────────┬─────────────────────────────────────────┘
+                            ▼ Save metadata only
+┌──────────────────────────────────────────────┐
+│  <span class="highlight">SUPABASE POSTGRES — app_private.connections</span>  │
+│  db_type | host | port | username | password │
+│  mdl_manifest (JSONB)                        │
+└──────────┬────────────────────────────────────┘
+           │
+    ┌──────┴──────┐
+    ▼             ▼
+<span class="highlight">NL2SQL SVC</span>    <span class="highlight">QUERY SVC</span>
+MDL manifest  external_executor.py
+NL → SQL      READ-ONLY → Remote Cloud DB</div>
+
+    <!-- STEPS -->
+    <h2>3. Các bước triển khai</h2>
+
+    <div class="step">
+        <div class="step-header">
+            <div class="step-num">1</div>
+            <h3 style="margin:0">Hoàn thiện URI Parsing & Normalization</h3>
+            <span class="task-tag">🔧 Core</span>
+        </div>
+        <p><strong>Mục tiêu:</strong> Xử lý chính xác mọi định dạng connection string, kể cả password có ký tự đặc biệt.</p>
+        <p><strong>Files liên quan:</strong>
+            <span class="file-ref">connection_service.py (lines 145–166)</span>
+            <span class="file-ref">adapters/postgresql.py (lines 8–36)</span>
+        </p>
+        <ul>
+            <li>Test <code>parse_connection_string()</code> với edge cases: <code>@</code>, <code>#</code>, <code>?</code>, <code>/</code> trong password</li>
+            <li>Verify <code>_normalize_uri()</code> không double-encode credentials</li>
+            <li>Thêm frontend validation báo lỗi sớm khi URI sai format</li>
+        </ul>
+        <div class="prompt-box">
+"Kiểm tra và cải thiện hàm parse_connection_string() tại
+services/import-service/services/connection_service.py (lines 145-166).
+
+Hàm cần xử lý đúng:
+  - Password chứa ký tự đặc biệt: @, #, ?, /
+  - URI thiếu port (dùng default port)
+  - Schema khác nhau: postgres://, postgresql://
+
+Thêm unit tests cho tất cả edge cases.
+Đầu ra: parse_connection_string() hoạt động với mọi URI hợp lệ."
+        </div>
+    </div>
+
+    <div class="step">
+        <div class="step-header">
+            <div class="step-num">2</div>
+            <h3 style="margin:0">Encrypt Password khi lưu Connection</h3>
+            <span class="task-tag">🔒 Security</span>
+        </div>
+        <p><strong>Mục tiêu:</strong> Không lưu plaintext password trong database.</p>
+        <p><strong>Files liên quan:</strong>
+            <span class="file-ref">api-gateway/core/encryption.py</span>
+            <span class="file-ref">connection_service.py</span>
+        </p>
+        <ul>
+            <li>Module AES encryption đã có tại <code>api-gateway/core/encryption.py</code> — chưa được dùng</li>
+            <li>Gọi <code>encrypt_value(password)</code> trước <code>INSERT</code> vào <code>app_private.connections</code></li>
+            <li>Gọi <code>decrypt_value(password)</code> tại <code>get_active_raw()</code> khi query</li>
+            <li>Viết migration script để encrypt passwords hiện có</li>
+        </ul>
+        <div class="prompt-box">
+"Tích hợp encryption cho password trong connection service.
+Module encryption đã có tại services/api-gateway/core/encryption.py (AES).
+
+Bước 1: Trong connection_service.create() — gọi encrypt_value(password)
+         trước khi INSERT vào app_private.connections.
+Bước 2: Trong connection_service.get_active_raw() — gọi decrypt_value()
+         khi lấy credentials để query.
+Bước 3: Viết one-time migration script để encrypt existing plaintext passwords.
+
+Đầu ra: Password không còn lưu plaintext trong database."
+        </div>
+    </div>
+
+    <div class="step">
+        <div class="step-header">
+            <div class="step-num">3</div>
+            <h3 style="margin:0">Enforce Read-Only cho tất cả DB Adapters</h3>
+            <span class="task-tag">🔒 Security</span>
+        </div>
+        <p><strong>Mục tiêu:</strong> Ngăn query write (INSERT/UPDATE/DELETE) vào cloud database của user.</p>
+        <p><strong>Files liên quan:</strong>
+            <span class="file-ref">query-service/core/external_executor.py</span>
+            <span class="file-ref">adapters/mysql.py</span>
+            <span class="file-ref">adapters/mongodb.py</span>
+        </p>
+        <ul>
+            <li>PostgreSQL: đã có <code>conn.set_session(readonly=True)</code> ✅</li>
+            <li>MySQL: thêm <code>SET SESSION TRANSACTION READ ONLY</code> sau connect</li>
+            <li>MongoDB: whitelist chỉ cho <code>find</code>, <code>aggregate</code>, <code>count</code></li>
+            <li>Global: SQL keyword validation — reject INSERT, UPDATE, DELETE, DROP, CREATE, ALTER</li>
+        </ul>
+        <div class="prompt-box">
+"Thêm cơ chế enforce read-only cho tất cả database adapters.
+
+1. MySQL (adapters/mysql.py): sau khi connect, chạy
+   cursor.execute('SET SESSION TRANSACTION READ ONLY')
+
+2. MongoDB (adapters/mongodb.py): chỉ cho phép các operations:
+   find, aggregate, count_documents, estimated_document_count
+   Reject mọi write operations.
+
+3. Global (query-service/core/external_executor.py): thêm SQL validation
+   trước khi execute — reject queries chứa: INSERT, UPDATE, DELETE,
+   DROP, CREATE, ALTER, TRUNCATE (case-insensitive).
+
+Đầu ra: Mọi query từ Agent SQL chỉ là read-only."
+        </div>
+    </div>
+
+    <div class="step">
+        <div class="step-header">
+            <div class="step-num">4</div>
+            <h3 style="margin:0">Cải thiện Schema Extraction cho MongoDB</h3>
+            <span class="task-tag">📊 Quality</span>
+        </div>
+        <p><strong>Mục tiêu:</strong> Infer schema chính xác hơn từ collections không có fixed schema.</p>
+        <p><strong>Files liên quan:</strong>
+            <span class="file-ref">adapters/mongodb.py (lines 92–120)</span>
+        </p>
+        <ul>
+            <li>Tăng sample từ 1 document → 100 documents per collection</li>
+            <li>Merge tất cả fields từ 100 docs để có schema đầy đủ</li>
+            <li>Hỗ trợ nested documents đến 3 levels</li>
+            <li>Type mapping: ObjectId → varchar, Date → timestamp, Number → bigint/double</li>
+        </ul>
+        <div class="prompt-box">
+"Cải thiện schema extraction trong services/import-service/adapters/mongodb.py.
+
+Thay find_one() bằng list(collection.find().limit(100)) để sample 100 docs.
+Merge tất cả field keys từ 100 docs thành 1 schema hoàn chỉnh.
+Cập nhật _flatten_doc() để hỗ trợ nested objects đến depth 3.
+Thêm type mapping:
+  - ObjectId → varchar
+  - datetime → timestamp
+  - int/long → bigint
+  - float/Decimal128 → double
+  - bool → boolean
+  - dict → varchar (JSON string)
+
+Đầu ra: Schema MongoDB chính xác hơn cho NL2SQL."
+        </div>
+    </div>
+
+    <div class="step">
+        <div class="step-header">
+            <div class="step-num">5</div>
+            <h3 style="margin:0">Connection Health Check & Status Badge</h3>
+            <span class="task-tag">🟢 UX</span>
+        </div>
+        <p><strong>Mục tiêu:</strong> User thấy ngay connection nào đang hoạt động mà không cần test thủ công.</p>
+        <p><strong>Files liên quan:</strong>
+            <span class="file-ref">connection_router.py (POST /{id}/test)</span>
+            <span class="file-ref">frontend/ConnectionSidebar.tsx</span>
+        </p>
+        <ul>
+            <li>Thêm <code>last_tested_at</code> và <code>last_status</code> ('ok'|'error'|'unknown') vào <code>app_private.connections</code></li>
+            <li>Auto test khi user activate connection</li>
+            <li>Frontend: badge xanh/đỏ/xám bên cạnh tên connection</li>
+        </ul>
+        <div class="prompt-box">
+"Thêm connection health check indicator.
+
+Backend: thêm cột last_tested_at (timestamptz) và last_status (varchar)
+vào app_private.connections. Khi activate, tự động gọi test_connection()
+và update 2 trường này.
+
+Frontend (ConnectionSidebar.tsx): hiển thị colored dot bên cạnh tên:
+  - 🟢 xanh: last_status='ok' và last_tested_at < 1 giờ
+  - 🔴 đỏ: last_status='error'
+  - ⚫ xám: last_status='unknown' hoặc chưa test
+
+Đầu ra: User biết ngay trạng thái connection."
+        </div>
+    </div>
+
+    <div class="step">
+        <div class="step-header">
+            <div class="step-num">6</div>
+            <h3 style="margin:0">Connection Sharing UI</h3>
+            <span class="task-tag">👥 Team</span>
+        </div>
+        <p><strong>Mục tiêu:</strong> Team có thể chia sẻ connection mà không cần share credentials.</p>
+        <p><strong>Files liên quan:</strong>
+            <span class="file-ref">connection_router.py (POST /{id}/members)</span>
+            <span class="file-ref">frontend/ConnectionSidebar.tsx</span>
+        </p>
+        <ul>
+            <li>Backend API đã có — cần verify hoạt động đúng</li>
+            <li>Xây dựng UI: form nhập email + role (admin/viewer), danh sách members, nút xóa</li>
+            <li>Owner và admin mới thấy credentials; viewer chỉ được query</li>
+        </ul>
+        <div class="prompt-box">
+"Xây dựng Connection Sharing UI trong frontend/src/components/ConnectionSidebar.tsx.
+
+Backend API đã có tại services/import-service/routers/connection_router.py:
+  POST /connections/{id}/members  → add member
+  GET  /connections/{id}/members  → list members
+  DELETE /connections/{id}/members/{email} → remove
+
+Frontend cần:
+  - Nút 'Share' (chỉ hiện với owner)
+  - Modal: input email + select role (admin/viewer)
+  - Danh sách members hiện tại với nút revoke
+  - Viewer: ẩn host/password, chỉ thấy connection name
+
+Đầu ra: Team sharing hoàn chỉnh, không lộ credentials."
+        </div>
+    </div>
+
+    <!-- PROGRESS -->
+    <h2>4. Tiến trình & KPI</h2>
+
+    <div class="kpi-grid">
+        <div class="kpi-card">
+            <div class="kpi-value">6</div>
+            <div class="kpi-label">Tổng tác vụ</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-value" style="color: #10b981;">1</div>
+            <div class="kpi-label">Đã hoàn thành</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-value" style="color: var(--warning);">4</div>
+            <div class="kpi-label">Đang làm / Todo</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-value">17%</div>
+            <div class="kpi-label">Tiến độ</div>
+            <div class="progress-bar-wrap" style="margin-top: 8px;">
+                <div class="progress-bar" style="width: 17%;"></div>
+            </div>
+        </div>
+    </div>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Chỉ số</th>
+                <th>Mục tiêu</th>
+                <th>Hiện tại</th>
+                <th>Trạng thái</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td>Connection Success Rate</td>
+                <td>100%</td>
+                <td>~80% (edge cases URI)</td>
+                <td><span class="status-dot dot-warn"></span> Cần cải thiện</td>
+            </tr>
+            <tr>
+                <td>Password Encryption</td>
+                <td>100% encrypted</td>
+                <td>0% (plaintext)</td>
+                <td><span class="status-dot dot-err"></span> Chưa làm</td>
+            </tr>
+            <tr>
+                <td>Read-Only Enforcement</td>
+                <td>Tất cả DB types</td>
+                <td>PostgreSQL only</td>
+                <td><span class="status-dot dot-warn"></span> Một phần</td>
+            </tr>
+            <tr>
+                <td>MongoDB Schema Accuracy</td>
+                <td>>90% fields</td>
+                <td>~60% (1 doc sample)</td>
+                <td><span class="status-dot dot-err"></span> Kém</td>
+            </tr>
+            <tr>
+                <td>Connection Health Check UI</td>
+                <td>Real-time badge</td>
+                <td>Manual test only</td>
+                <td><span class="status-dot dot-warn"></span> Thiếu UI</td>
+            </tr>
+            <tr>
+                <td>Team Sharing UI</td>
+                <td>Hoàn thiện</td>
+                <td>API có, UI thiếu</td>
+                <td><span class="status-dot dot-warn"></span> Thiếu UI</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <!-- CHECKLIST -->
+    <h2>5. Checklist triển khai</h2>
+    <ul class="checklist">
+        <li class="done"><span class="checkbox checked"></span> URI parsing cơ bản hoạt động (postgresql://, mysql://, mongodb+srv://)</li>
+        <li class="done"><span class="checkbox checked"></span> Test connection endpoint hoạt động (/import/test-connection)</li>
+        <li class="done"><span class="checkbox checked"></span> List sources (tables/collections) hoạt động (/import/list-sources)</li>
+        <li class="done"><span class="checkbox checked"></span> Connection deduplication (find_by_params trước khi tạo mới)</li>
+        <li class="done"><span class="checkbox checked"></span> MDL manifest auto-generation từ schema</li>
+        <li class="done"><span class="checkbox checked"></span> NL2SQL schema cache refresh sau import</li>
+        <li><span class="checkbox"></span> URI normalization đầy đủ (password chứa @, #, ?, /)</li>
+        <li><span class="checkbox"></span> Password encryption trước khi lưu DB</li>
+        <li><span class="checkbox"></span> Migration script cho existing plaintext passwords</li>
+        <li><span class="checkbox"></span> Read-only enforcement cho MySQL</li>
+        <li><span class="checkbox"></span> Read-only enforcement cho MongoDB</li>
+        <li><span class="checkbox"></span> SQL keyword validation (reject write queries)</li>
+        <li><span class="checkbox"></span> MongoDB schema sampling tốt hơn (100 documents)</li>
+        <li><span class="checkbox"></span> Connection health badge trên ConnectionSidebar UI</li>
+        <li><span class="checkbox"></span> Auto health check khi activate connection</li>
+        <li><span class="checkbox"></span> Connection sharing UI (add/remove members)</li>
+        <li><span class="checkbox"></span> Permission model: viewer không thấy credentials</li>
+    </ul>
+
+    <!-- API REFERENCE -->
+    <h2>6. API Endpoints tham khảo</h2>
+    <table>
+        <thead>
+            <tr><th>Method</th><th>Endpoint</th><th>Mục đích</th></tr>
+        </thead>
+        <tbody>
+            <tr><td>POST</td><td><code>/import/test-connection</code></td><td>Validate credentials, test kết nối</td></tr>
+            <tr><td>POST</td><td><code>/import/list-sources</code></td><td>Lấy danh sách tables/collections</td></tr>
+            <tr><td>POST</td><td><code>/import/execute</code></td><td>Đăng ký connection, lưu metadata</td></tr>
+            <tr><td>GET</td><td><code>/connections</code></td><td>Danh sách connections của user</td></tr>
+            <tr><td>GET</td><td><code>/connections/{id}</code></td><td>Chi tiết 1 connection</td></tr>
+            <tr><td>DELETE</td><td><code>/connections/{id}</code></td><td>Xóa connection</td></tr>
+            <tr><td>POST</td><td><code>/connections/{id}/activate</code></td><td>Đặt làm active connection</td></tr>
+            <tr><td>GET</td><td><code>/connections/active</code></td><td>Lấy active connection hiện tại</td></tr>
+            <tr><td>POST</td><td><code>/connections/{id}/test</code></td><td>Test lại connection đã lưu</td></tr>
+            <tr><td>GET</td><td><code>/connections/schema</code></td><td>Schema của active connection</td></tr>
+            <tr><td>GET</td><td><code>/connections/preview-data</code></td><td>Preview data của bảng</td></tr>
+            <tr><td>POST</td><td><code>/connections/{id}/members</code></td><td>Chia sẻ với user khác</td></tr>
+            <tr><td>DELETE</td><td><code>/connections/{id}/members/{email}</code></td><td>Thu hồi quyền chia sẻ</td></tr>
+        </tbody>
+    </table>
+
+    <footer>
+        <p>Agent SQL — Implementation Plan: Cloud Database Connection</p>
+        <p>Tài liệu liên quan: <code>.agents/skills/Summary/workflow-cloud-db-connection.md</code> | <code>impl_data_connection.md</code></p>
+        <p style="margin-top: 8px; color: #94a3b8;">Cập nhật: 19/05/2026</p>
+    </footer>
+
+</div>
+</body>
+</html>
