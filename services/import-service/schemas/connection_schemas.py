@@ -15,6 +15,8 @@ class SavedConnection(BaseModel):
     last_used_at: Optional[str] = None
     connection_string: Optional[str] = None
     dataset_id: Optional[str] = None
+    role: Optional[str] = "admin"
+
 
 
 class CreateConnectionRequest(BaseModel):

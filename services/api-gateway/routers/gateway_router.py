@@ -20,15 +20,15 @@ from services.gateway_service import gateway_service
 from services.dashboard_service import dashboard_service
 from services.speech_service import SpeechToTextError, speech_to_text_service
 from core.history import history_manager
-from core.auth import get_user_id
+from core.auth import get_user_id, get_user_email
 
 router = APIRouter()
 
 
 @router.post("/ask", response_model=AskResponse)
-async def ask_question(request: AskRequest, user_id: str = Depends(get_user_id)):
+async def ask_question(request: AskRequest, user_id: str = Depends(get_user_id), email: str | None = Depends(get_user_email)):
     """Main endpoint: ask a question in natural language."""
-    result = await gateway_service.ask(request.question, connection_id=request.connection_id, user_id=user_id)
+    result = await gateway_service.ask(request.question, connection_id=request.connection_id, user_id=user_id, user_email=email)
     return AskResponse(
         success=result.success,
         sql_query=result.sql_query,
@@ -51,14 +51,15 @@ async def explain_sql(request: ExplainRequest, user_id: str = Depends(get_user_i
 
 
 @router.post("/query/manual", response_model=AskResponse)
-async def manual_query(request: ManualQueryRequest, user_id: str = Depends(get_user_id)):
+async def manual_query(request: ManualQueryRequest, user_id: str = Depends(get_user_id), email: str | None = Depends(get_user_email)):
     """Execute a user-edited SQL query."""
     result = await gateway_service.manual_query(
         sql_query=request.sql_query,
         question=request.question,
         sql_original=request.sql_original,
         connection_id=request.connection_id,
-        user_id=user_id
+        user_id=user_id,
+        user_email=email
     )
     return AskResponse(
         success=result.success,
@@ -68,6 +69,7 @@ async def manual_query(request: ManualQueryRequest, user_id: str = Depends(get_u
         metadata=result.metadata,
         error=result.error,
     )
+
 
 
 @router.get("/history", response_model=HistoryResponse)

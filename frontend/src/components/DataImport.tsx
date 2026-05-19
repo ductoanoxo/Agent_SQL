@@ -36,58 +36,58 @@ interface SourceInfo { name: string; estimated_rows?: number; columns: ColumnInf
 interface ImportedTable { source: string; destination_table: string; rows_imported: number; }
 
 const LOCAL_DB_TYPES: { value: DBType; label: string; defaultPort: number; icon: string; hint?: string; useUri?: boolean }[] = [
-  { value: 'postgresql', label: 'PostgreSQL', defaultPort: 5432,  icon: 'https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/postgresql/postgresql-original.svg' },
-  { value: 'mysql',      label: 'MySQL',      defaultPort: 3306,  icon: 'https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/mysql/mysql-original.svg' },
-  { value: 'mongodb',    label: 'MongoDB',    defaultPort: 27017, icon: 'https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/mongodb/mongodb-original.svg', useUri: true },
-  { value: 'redis',      label: 'Redis',      defaultPort: 6379,  icon: 'https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/redis/redis-original.svg', hint: 'Database = DB index (0–15)' },
-  { value: 'sqlite',     label: 'SQLite',     defaultPort: 0,     icon: 'https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/sqlite/sqlite-original.svg' },
-  { value: 'duckdb',     label: 'DuckDB',     defaultPort: 0,     icon: '/icons/duckdb.png' },
+  { value: 'postgresql', label: 'PostgreSQL', defaultPort: 5432, icon: 'https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/postgresql/postgresql-original.svg' },
+  { value: 'mysql', label: 'MySQL', defaultPort: 3306, icon: 'https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/mysql/mysql-original.svg' },
+  { value: 'mongodb', label: 'MongoDB', defaultPort: 27017, icon: 'https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/mongodb/mongodb-original.svg', useUri: true },
+  { value: 'redis', label: 'Redis', defaultPort: 6379, icon: 'https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/redis/redis-original.svg', hint: 'Database = DB index (0–15)' },
+  { value: 'sqlite', label: 'SQLite', defaultPort: 0, icon: 'https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/sqlite/sqlite-original.svg' },
+  { value: 'duckdb', label: 'DuckDB', defaultPort: 0, icon: '/icons/duckdb.png' },
 ];
 
 const CLOUD_DB_TYPES: { value: DBType; label: string; defaultPort: number; icon: string; hint?: string; useUri?: boolean }[] = [
-  { value: 'supabase',   label: 'Supabase',   defaultPort: 5432,  icon: 'https://supabase.com/favicon/favicon-32x32.png', useUri: true },
-  { value: 'mongodb',    label: 'MongoDB',    defaultPort: 27017, icon: 'https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/mongodb/mongodb-original.svg', useUri: true },
+  { value: 'supabase', label: 'Supabase', defaultPort: 5432, icon: 'https://supabase.com/favicon/favicon-32x32.png', useUri: true },
+  { value: 'mongodb', label: 'MongoDB', defaultPort: 27017, icon: 'https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/mongodb/mongodb-original.svg', useUri: true },
 ];
 
 const ALL_DB_TYPES = [...LOCAL_DB_TYPES, ...CLOUD_DB_TYPES];
 
 const FILE_FORMATS = [
-  { label: 'CSV',     icon: 'https://img.icons8.com/color/48/csv.png' },
-  { label: 'Excel',   icon: 'https://img.icons8.com/color/48/microsoft-excel-2019.png' },
-  { label: 'JSON',    icon: 'https://img.icons8.com/color/48/json--v1.png' },
+  { label: 'CSV', icon: 'https://img.icons8.com/color/48/csv.png' },
+  { label: 'Excel', icon: 'https://img.icons8.com/color/48/microsoft-excel-2019.png' },
+  { label: 'JSON', icon: 'https://img.icons8.com/color/48/json--v1.png' },
   { label: 'Parquet', icon: '/icons/parquet.png' },
-  { label: 'SQL',     icon: 'https://img.icons8.com/color/48/sql.png' },
+  { label: 'SQL', icon: 'https://img.icons8.com/color/48/sql.png' },
 ];
 
 export default function DataImport({ onImportComplete, onClose }: DataImportProps) {
-  const [tab, setTab]   = useState<Tab>('local_db');
+  const [tab, setTab] = useState<Tab>('local_db');
   const [step, setStep] = useState<Step>('connect');
 
   // DB connection
-  const [dbType,   setDbType]   = useState<DBType>('postgresql');
-  const [host,     setHost]     = useState('localhost');
-  const [port,     setPort]     = useState('5432');
+  const [dbType, setDbType] = useState<DBType>('postgresql');
+  const [host, setHost] = useState('localhost');
+  const [port, setPort] = useState('5432');
   const [database, setDatabase] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
 
   // ── thêm từ archive: connection string / URI ────────────────────────────
-  const [useUri,            setUseUri]            = useState(false);
-  const [connectionString,  setConnectionString]  = useState('');
-  const [connName,          setConnName]          = useState('');
+  const [useUri, setUseUri] = useState(false);
+  const [connectionString, setConnectionString] = useState('');
+  const [connName, setConnName] = useState('');
 
   // Shared flow state
-  const [loading,       setLoading]       = useState(false);
-  const [error,         setError]         = useState('');
-  const [sources,       setSources]       = useState<SourceInfo[]>([]);
-  const [selected,      setSelected]      = useState<Set<string>>(new Set());
-  const [imported,      setImported]      = useState<ImportedTable[]>([]);
-  const [importErrors,  setImportErrors]  = useState<string[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [sources, setSources] = useState<SourceInfo[]>([]);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [imported, setImported] = useState<ImportedTable[]>([]);
+  const [importErrors, setImportErrors] = useState<string[]>([]);
 
   // File upload
-  const [isDragging,   setIsDragging]   = useState(false);
-  const [fileId,       setFileId]       = useState('');
-  const [fileSources,  setFileSources]  = useState<SourceInfo[]>([]);
+  const [isDragging, setIsDragging] = useState(false);
+  const [fileId, setFileId] = useState('');
+  const [fileSources, setFileSources] = useState<SourceInfo[]>([]);
   const [fileSelected, setFileSelected] = useState<Set<string>>(new Set());
 
   /* ------------------------------------------------------------------ */
@@ -131,9 +131,9 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
       // Send connection_string directly to backend — avoids browser URL parsing issues
       // (new URL() rejects non-standard schemes like mongodb+srv://)
       const body: Record<string, any> = {
-        db_type:  backendDbType,
-        host:     host || 'localhost',
-        port:     port ? Number(port) : null,
+        db_type: backendDbType,
+        host: host || 'localhost',
+        port: port ? Number(port) : null,
         database: database,
         username: username || null,
         password: password || null,
@@ -143,13 +143,13 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
       }
 
       const authHeaders = await getAuthHeaders();
-      const testRes  = await fetch(`${API_URL}/import/test-connection`, {
+      const testRes = await fetch(`${API_URL}/import/test-connection`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders }, body: JSON.stringify(body),
       });
       const testData = await testRes.json();
       if (!testData.success) { setError(testData.message || 'Connection failed'); return; }
 
-      const listRes  = await fetch(`${API_URL}/import/list-sources`, {
+      const listRes = await fetch(`${API_URL}/import/list-sources`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders }, body: JSON.stringify(body),
       });
       const listData = await listRes.json();
@@ -206,13 +206,13 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
       const backendDbType = dbType === 'supabase' ? 'postgresql' : dbType;
 
       const body: Record<string, any> = {
-        db_type:  backendDbType,
-        host:     host || 'localhost',
-        port:     port ? Number(port) : null,
+        db_type: backendDbType,
+        host: host || 'localhost',
+        port: port ? Number(port) : null,
         database: database,
         username: username || null,
         password: password || null,
-        tables:   Array.from(selected),
+        tables: Array.from(selected),
       };
       if (useUri && connectionString) {
         body.connection_string = connectionString;
@@ -221,7 +221,7 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
       if (connName.trim()) body.name = connName.trim();
 
       const authHeaders = await getAuthHeaders();
-      const res  = await fetch(`${API_URL}/import/execute`, {
+      const res = await fetch(`${API_URL}/import/execute`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify(body),
@@ -253,7 +253,7 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
       const authHeaders = await getAuthHeaders();
       const form = new FormData();
       form.append('file', file);
-      const res  = await fetch(`${API_URL}/import/upload-file`, { method: 'POST', body: form, headers: authHeaders });
+      const res = await fetch(`${API_URL}/import/upload-file`, { method: 'POST', body: form, headers: authHeaders });
       const data = await res.json();
       if (!data.success) { setError(data.error || 'Upload failed'); return; }
       setFileId(data.file_id);
@@ -272,7 +272,7 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
     setLoading(true);
     try {
       const authHeaders = await getAuthHeaders();
-      const res  = await fetch(`${API_URL}/import/execute-file`, {
+      const res = await fetch(`${API_URL}/import/execute-file`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify({
@@ -296,9 +296,9 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
 
   /* ------------------------------------------------------------------ */
 
-  const currentSources  = tab === 'local_db' ? sources      : fileSources;
-  const currentSelected = tab === 'local_db' ? selected     : fileSelected;
-  const currentSetter   = tab === 'local_db' ? setSelected  : setFileSelected;
+  const currentSources = tab === 'local_db' ? sources : fileSources;
+  const currentSelected = tab === 'local_db' ? selected : fileSelected;
+  const currentSetter = tab === 'local_db' ? setSelected : setFileSelected;
 
   const toggleSource = (name: string) => {
     const next = new Set(currentSelected);
@@ -319,10 +319,10 @@ export default function DataImport({ onImportComplete, onClose }: DataImportProp
           <div>
             <h2 className="modal-title">Connect Data Source</h2>
             <p className="modal-subtitle">
-              {step === 'connect'   && 'Connect your database or upload a file to start analysing'}
-              {step === 'select'    && `Found ${currentSources.length} table(s) — choose which to import`}
+              {step === 'connect' && 'Connect your database or upload a file to start analysing'}
+              {step === 'select' && `Found ${currentSources.length} table(s) — choose which to import`}
               {step === 'importing' && 'Importing data into Supabase…'}
-              {step === 'done'      && 'Import complete — you can now query your data with AI'}
+              {step === 'done' && 'Import complete — you can now query your data with AI'}
             </p>
           </div>
           <button className="modal-close" onClick={onClose}>Close</button>

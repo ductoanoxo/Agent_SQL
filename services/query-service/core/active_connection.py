@@ -20,7 +20,8 @@ def get_active_connection() -> Optional[dict]:
         return _cache
 
     try:
-        url = f"{get_settings().IMPORT_SERVICE_URL}/connections/active/full"
+        settings = get_settings()
+        url = f"{settings.IMPORT_SERVICE_URL}/connections/active/any"
         resp = httpx.get(url, timeout=5.0)
         resp.raise_for_status()
         data = resp.json()
@@ -32,6 +33,7 @@ def get_active_connection() -> Optional[dict]:
         _cache = None
         _cached_at = now
         return None
+
 
 
 def invalidate():
