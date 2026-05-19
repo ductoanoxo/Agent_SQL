@@ -53,17 +53,7 @@ async def get_schema():
     active = await asyncio.to_thread(get_active_connection)
     if active:
         db_type = active.get("db_type", "")
-        if db_type == "file":
-            # Imported data source: expose only tables from this upload/import
-            table_names = [
-                t.strip()
-                for t in (active.get("database_name", "") or "").split(",")
-                if t.strip()
-            ]
-            schema = await asyncio.to_thread(query_service.db.get_tables_schema, table_names)
-            return {"schema": schema, "db_type": db_type}
-        elif db_type in {"postgresql", "mysql", "sqlite", "duckdb", "mongodb"}:
-            # Semantic Engine: return MDL Manifest directly from DB record
+        if db_type in {"file", "postgresql", "mysql", "sqlite", "duckdb", "mongodb"}:
             import json
             mdl_manifest = active.get("mdl_manifest")
             if mdl_manifest:
