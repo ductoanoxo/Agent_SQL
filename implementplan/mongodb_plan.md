@@ -72,7 +72,7 @@ Truyền cờ `is_mongo` vào tất cả các lời gọi agent (Architect, Gene
   * Xác minh kết quả trả về là định dạng JSON MQL (chứa key `collection` và `pipeline`).
 
 ### 2. Kiểm thử Tích hợp (Integration Test)
-* Gửi POST request tới `/execute` của `query-service` với payload:
+* **Kiểm thử Truy vấn cơ bản**: Gửi POST request tới `/execute` của `query-service` với payload:
   ```json
   {
     "sql_query": "{\"collection\": \"users\", \"pipeline\": [{\"$match\": {}}, {\"$limit\": 5}]}",
@@ -84,4 +84,20 @@ Truyền cờ `is_mongo` vào tất cả các lời gọi agent (Architect, Gene
     }
   }
   ```
-* Kỳ vọng kết quả trả về mã trạng thái `200 OK` kèm danh sách cột và các dòng dữ liệu dạng JSON.
+  *Kỳ vọng*: Trả về `200 OK` kèm danh sách cột và các dòng dữ liệu dạng JSON.
+
+* **Kiểm thử Tự động Sửa lỗi Cú pháp (Sanitization Verification)**: Gửi truy vấn chứa dấu gạch chéo escape (`\$`), từ khóa `NULL` viết hoa kiểu SQL, hoặc toán tử viết hoa (`$AVG`, `$LIMIT`):
+  ```json
+  {
+    "sql_query": "{\"collection\":\"microbooks_orders.orders\",\"pipeline\":[{\"$match\":{\"status\":\"confirmed\"}},{\"$group\":{\"_id\":NULL,\"average_revenue\":{\"$AVG\":\"$total_amount\"}}},{\"$LIMIT\":100}]}"
+  }
+  ```
+  *Kỳ vọng*: Bộ lọc ở backend tự động chuyển đổi `NULL` -> `null`, `$AVG` -> `$avg`, `$LIMIT` -> `$limit`, và thực thi thành công trả về kết quả thay vì ném lỗi `JSONDecodeError` hay `Unrecognized pipeline stage`.
+
+* **Kiểm thử Khớp nối và Khử Tiền tố ($lookup Join Prefix Stripping)**: Thực hiện câu hỏi cần kết hợp thông tin (ví dụ: truy vấn tìm người mua đơn hàng > 15 đô cần join `orders` và `users`).
+  ```json
+  {
+    "sql_query": "{\"collection\":\"microbooks_orders.orders\",\"pipeline\":[..., {\"$lookup\":{\"from\":\"microbooks_orders.users\",\"localField\":\"customer_email\",\"foreignField\":\"email\",\"as\":\"customer_info\"}},...]}"
+  }
+  ```
+  *Kỳ vọng*: Hệ thống tự động bóc tách `"from": "microbooks_orders.users"` thành `"from": "users"` để khớp với collection nội bộ của database hoạt động, thực hiện join thành công và trả về số hàng dữ liệu lớn hơn 0 thay vì trả về danh sách rỗng.

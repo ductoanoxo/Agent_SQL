@@ -5350,5 +5350,17 @@
     "row_count": 1,
     "duration_ms": 832,
     "source": "manual"
+  },
+  {
+    "id": 447,
+    "timestamp": "2026-05-19T16:05:44.525399+00:00",
+    "question": "t\u00ecnh h\u00ecnh c\u00e1c \u0111\u01a1n h\u00e0ng hi\u1ec7n nay th\u1ebf n\u00e0o r\u1ed3i?",
+    "sql_query": "{\"collection\":\"microbooks_orders.orders\",\"pipeline\":[{\"$match\":{\"status\":{\"\\$in\":[\"pending\",\"processing\"]}}},{\"$project\":{\"customer_name\":1,\"total_amount\":1,\"status\":1}},{\"$limit\":100}]}",
+    "sql_original": null,
+    "explanation": "Truy v\u1ea5n n\u00e0y s\u1ebd l\u1ea5y th\u00f4ng tin v\u1ec1 c\u00e1c \u0111\u01a1n h\u00e0ng hi\u1ec7n t\u1ea1i c\u00f3 tr\u1ea1ng th\u00e1i l\u00e0 'pending' ho\u1eb7c 'processing', bao g\u1ed3m t\u00ean kh\u00e1ch h\u00e0ng, t\u1ed5ng s\u1ed1 ti\u1ec1n v\u00e0 tr\u1ea1ng th\u00e1i c\u1ee7a \u0111\u01a1n h\u00e0ng. K\u1ebft qu\u1ea3 s\u1ebd gi\u1edbi h\u1ea1n trong 100 \u0111\u01a1n h\u00e0ng.",
+    "success": true,
+    "row_count": 19,
+    "duration_ms": 0,
+    "source": "ai"
   }
 ]
