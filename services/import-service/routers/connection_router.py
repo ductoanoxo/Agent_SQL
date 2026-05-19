@@ -44,7 +44,42 @@ async def create_connection(req: CreateConnectionRequest, x_user_id: str = Heade
         x_user_id, req.db_type, host, port, database_name,
     )
     if existing:
-        return ConnectionResponse(success=True, connection=existing)
+        ok, msg = connection_service.test_params(
+            req.db_type, host, port,
+            database_name, username, password,
+            req.connection_string
+        )
+        if not ok:
+            return ConnectionResponse(success=False, error=f"Cannot connect: {msg}")
+        try:
+            from services.connection_service import _open_db
+            import json
+            
+            mdl_manifest = None
+            adapter = connection_service._make_adapter({
+                "db_type": req.db_type, "host": host, "port": port,
+                "database_name": database_name, "username": username, "password": password,
+                "connection_string": req.connection_string
+            })
+            if hasattr(adapter, 'generate_mdl'):
+                mdl_manifest = adapter.generate_mdl()
+            if hasattr(adapter, 'close'):
+                adapter.close()
+                
+            mdl_json = json.dumps(mdl_manifest) if mdl_manifest else None
+            
+            with _open_db() as db:
+                db.execute("""
+                    UPDATE saved_connections
+                    SET username = ?, password = ?, connection_string = ?, mdl_manifest = ?, last_used_at = datetime('now')
+                    WHERE id = ?
+                """, (username, password, req.connection_string, mdl_json, existing.id))
+                
+            updated_conn = connection_service.get_by_id(existing.id, x_user_id)
+            return ConnectionResponse(success=True, connection=updated_conn)
+        except Exception as e:
+            logger.error(f"Failed to update existing connection: {e}")
+            return ConnectionResponse(success=False, error=str(e))
 
     ok, msg = connection_service.test_params(
         req.db_type, host, port,

@@ -403,11 +403,30 @@ class ConnectionService:
                 ON CONFLICT(user_id) DO UPDATE SET connection_id = EXCLUDED.connection_id, activated_at = datetime('now')
             """, (user_id, conn_id))
             db.execute("UPDATE saved_connections SET last_used_at=datetime('now') WHERE id=?", (conn_id,))
+
+        try:
+            import httpx
+            settings = get_settings()
+            url = f"{settings.NL2SQL_SERVICE_URL}/schema/refresh"
+            httpx.post(url, timeout=5.0)
+            logger.info("Schema cache refresh notified after activation")
+        except Exception as e:
+            logger.warning(f"Could not notify schema refresh: {e}")
+
         return True
 
     def deactivate_all(self, user_id: str):
         with _open_db() as db:
             db.execute("DELETE FROM user_active_connections WHERE user_id = ?", (user_id,))
+
+        try:
+            import httpx
+            settings = get_settings()
+            url = f"{settings.NL2SQL_SERVICE_URL}/schema/refresh"
+            httpx.post(url, timeout=5.0)
+            logger.info("Schema cache refresh notified after deactivation")
+        except Exception as e:
+            logger.warning(f"Could not notify schema refresh: {e}")
 
     def get_active_raw(self, user_id: str, email: Optional[str] = None) -> Optional[dict]:
         """Return full row including password and mdl_manifest (internal use only)."""

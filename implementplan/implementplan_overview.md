@@ -99,10 +99,10 @@
 | | |
 |:---|:---|
 | **PRD** | F1 — Quản lý Kết nối Data |
-| **Trạng thái** | `DataImport.tsx` đã có (10KB) nhưng cần verify: Connection String input, CSV/JSON upload, schema extraction hoạt động end-to-end chưa? |
+| **Trạng thái** | Tính năng Connect bằng Connection String (SQL/MongoDB) đã hoàn thành xuất sắc. Hệ thống tự quét Schema đa-database, tạo MDL Manifest và cấp phát cho AI Agent. Các tính năng liên quan file (CSV/JSON) và bảo mật vẫn chờ triển khai. |
 | **Cần làm** | |
 
-- [ ] Verify luồng nhập Connection String → Backend đọc schema → AI học metadata
+- [x] Verify luồng nhập Connection String → Backend đọc schema → AI học metadata (Đã hoàn thiện hoàn toàn cho SQL và MongoDB)
 - [ ] Verify upload CSV/JSON → Backend parse → tạo bảng tạm/virtual
 - [ ] Mã hóa Connection String/Password ở Backend (PRD yêu cầu)
 - [ ] Schema Masking — Admin chọn bảng/cột nào được phép (F2)

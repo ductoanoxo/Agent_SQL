@@ -473,3 +473,43 @@ Generate a corrected, valid SQL query that resolves the error and satisfies the 
 4. Keep the output as compact, valid JSON. Keep sql_query as a single-line JSON string with escaped characters only.
 """
 
+
+# ============================================================
+# MONGO AGENT 4: MQL REPAIR AGENT
+# ============================================================
+MONGO_REPAIR_AGENT_PROMPT = """You are the **MongoDB Repair Agent** in a multi-agent NL2SQL pipeline.
+
+Your role is to repair a MongoDB aggregation pipeline JSON query that failed to execute with a runtime error.
+Analyze the original user query, the failing JSON query, and the exact database runtime error. Use your understanding of the schema manifest to fix it.
+
+{schema}
+
+---
+
+## User Original Query
+"{user_query}"
+
+## Failed MQL JSON Query
+```json
+{failed_sql}
+```
+
+## Database Runtime Error
+"{error_message}"
+
+---
+
+## Instructions
+Generate a corrected, valid MongoDB JSON query containing "collection" and "pipeline" keys. Respond in EXACTLY this JSON format (no markdown, no code fences):
+
+{{
+    "sql_query": "<the repaired MongoDB query as a valid JSON string (containing 'collection' and 'pipeline' fields)>",
+    "explanation": "<clear, non-technical explanation of what was repaired in Vietnamese>"
+}}
+
+## Rules
+1. Ensure the output is strictly valid JSON format.
+2. Fix MongoDB issues such as typos in collection/field names, incorrect use of brackets, invalid operator names, or missing aggregation stages.
+3. The explanation MUST BE IN VIETNAMESE and explain what you repaired.
+"""
+

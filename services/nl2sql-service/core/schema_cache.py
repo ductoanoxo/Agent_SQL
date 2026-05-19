@@ -12,6 +12,7 @@ logger = logging.getLogger(__name__)
 _CACHE_TTL = 30  # seconds
 
 _cached_schema: str = ""
+_cached_db_type: str = ""
 _cached_at: float = 0.0
 
 
@@ -23,7 +24,7 @@ def invalidate_cache():
 
 def get_schema() -> str:
     """Return the active DB schema, refreshing from query-service if needed."""
-    global _cached_schema, _cached_at
+    global _cached_schema, _cached_db_type, _cached_at
 
     now = time.monotonic()
     if _cached_schema and (now - _cached_at) < _CACHE_TTL:
@@ -35,16 +36,24 @@ def get_schema() -> str:
     try:
         resp = httpx.get(url, timeout=5.0)
         resp.raise_for_status()
-        schema = resp.json().get("schema", "")
-        if schema:
-            _cached_schema = schema
-            _cached_at = now
-            logger.info("Schema cache refreshed from query-service")
-            return _cached_schema
-        logger.warning("query-service returned empty schema - will retry next request")
+        data = resp.json()
+        schema = data.get("schema", "")
+        db_type = data.get("db_type", "")
+        _cached_schema = schema
+        _cached_db_type = db_type
+        _cached_at = now
+        logger.info(f"Schema cache refreshed from query-service (db_type: {db_type})")
+        return _cached_schema
     except Exception as e:
         logger.warning(f"Could not fetch schema from query-service: {e}")
 
     # Never fall back to hardcoded public tables. That can make the LLM generate
     # SQL outside the active dataset.
     return _cached_schema
+
+
+def get_db_type() -> str:
+    """Return the active DB type, refreshing cache if needed."""
+    global _cached_db_type
+    get_schema()  # This will refresh the cache if expired
+    return _cached_db_type
