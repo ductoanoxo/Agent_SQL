@@ -614,19 +614,38 @@ export default function HomePage() {
             {t('hero_subtitle')}
           </p>
 
-          <HeroSearchInput
-            onSubmit={handleSubmit}
-            isLoading={state === 'loading'}
-            onConnectClick={handleConnectClick}
-            onConnectionsClick={handleConnectionsClick}
-            onPreviewClick={handlePreviewClick}
-            activeConnectionName={activeConnection?.name ?? null}
-            connections={connections}
-            onActivateConnection={handleActivateConnection}
-            onDeleteConnection={handleDeleteConnection}
-            onShareConnection={handleShareConnection}
-            importedTables={[]}
-          />
+          {user ? (
+            <HeroSearchInput
+              onSubmit={handleSubmit}
+              isLoading={state === 'loading'}
+              onConnectClick={handleConnectClick}
+              onConnectionsClick={handleConnectionsClick}
+              onPreviewClick={handlePreviewClick}
+              activeConnectionName={activeConnection?.name ?? null}
+              connections={connections}
+              onActivateConnection={handleActivateConnection}
+              onDeleteConnection={handleDeleteConnection}
+              onShareConnection={handleShareConnection}
+              importedTables={[]}
+            />
+          ) : (
+            <div className="hero-welcome-card fade-in-up">
+              <p className="hero-welcome-desc">
+                {t('welcome_desc')}
+              </p>
+              <button 
+                onClick={() => router.push('/login')} 
+                className="hero-welcome-btn"
+                aria-label="Get Started"
+              >
+                <span>{t('welcome_start_now')}</span>
+                <span className="arrow-icon">→</span>
+              </button>
+              <span className="hero-welcome-hint">
+                {t('welcome_auth_hint')}
+              </span>
+            </div>
+          )}
 
         </div>
 
