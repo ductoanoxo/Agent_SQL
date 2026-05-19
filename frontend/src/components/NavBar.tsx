@@ -76,13 +76,28 @@ export default function NavBar({ onConnectClick }: NavBarProps) {
             </button>
 
             {user ? (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-secondary)' }}>
-                  <User size={18} />
-                  <span style={{ fontSize: '14px', fontWeight: 500 }}>{user.email}</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                <div style={{ 
+                  display: 'flex', 
+                  alignItems: 'center', 
+                  gap: '6px', 
+                  color: 'var(--text-secondary)',
+                  maxWidth: '150px',
+                  minWidth: 0
+                }} title={user.email}>
+                  <User size={16} style={{ flexShrink: 0 }} />
+                  <span style={{ 
+                    fontSize: '13px', 
+                    fontWeight: 500, 
+                    overflow: 'hidden', 
+                    textOverflow: 'ellipsis', 
+                    whiteSpace: 'nowrap'
+                  }}>
+                    {user.email.split('@')[0]}
+                  </span>
                 </div>
-                <button onClick={handleLogout} className="hero-btn-login" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <LogOut size={16} />
+                <button onClick={handleLogout} className="hero-btn-login" style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 18px', fontSize: '13px', borderRadius: '30px' }}>
+                  <LogOut size={14} />
                   {t('nav_logout')}
                 </button>
               </div>
