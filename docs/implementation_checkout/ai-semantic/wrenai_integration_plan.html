@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Implementation Plan & Progress Report: WrenAI Integration</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #6366f1;
+            --primary-dark: #4f46e5;
+            --bg: #f5f3ff;
+            --card-bg: #ffffff;
+            --text-main: #1e1b4b;
+            --text-muted: #475569;
+            --danger: #ef4444;
+            --success: #10b981;
+            --accent: #f8fafc;
+            --warning: #f59e0b;
+        }
+        body { font-family: 'Inter', sans-serif; background-color: var(--bg); color: var(--text-main); line-height: 1.6; margin: 0; padding: 0; }
+        .container { max-width: 900px; margin: 40px auto; padding: 40px; background: var(--card-bg); border-radius: 16px; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1); }
+        header { border-bottom: 2px solid #eef2ff; margin-bottom: 30px; padding-bottom: 20px; }
+        h1 { font-size: 2.5rem; font-weight: 700; color: var(--primary); margin: 0 0 10px 0; }
+        .meta { display: flex; gap: 20px; font-size: 0.9rem; color: var(--text-muted); flex-wrap: wrap; }
+        .badge { padding: 4px 12px; border-radius: 9999px; font-weight: 600; text-transform: uppercase; font-size: 0.75rem; }
+        .badge-purple { background: #e0e7ff; color: var(--primary); }
+        .badge-warning { background: #fef3c7; color: var(--warning); }
+        .badge-success { background: #d1fae5; color: var(--success); }
+        h2 { font-size: 1.5rem; margin-top: 40px; border-left: 4px solid var(--primary); padding-left: 15px; color: var(--text-main); }
+        h3 { font-size: 1.1rem; font-weight: 600; color: var(--primary-dark); margin-top: 20px; }
+        h4 { font-size: 0.95rem; font-weight: 600; color: var(--text-main); margin: 16px 0 8px; }
+        p { color: var(--text-muted); margin-bottom: 12px; }
+        .step { margin-bottom: 30px; padding: 24px; background: #fafafa; border-radius: 12px; border: 1px solid #e2e8f0; }
+        .prompt-box { background: #0f172a; color: #f1f5f9; padding: 20px; border-radius: 8px; font-family: 'Courier New', Courier, monospace; position: relative; margin-top: 15px; border-left: 4px solid var(--primary); font-size: 0.82rem; line-height: 1.6; white-space: pre-wrap; }
+        .prompt-box::before { content: "PROMPT GỬI AI AGENT"; position: absolute; top: -10px; right: 15px; background: var(--primary); color: white; padding: 2px 10px; font-size: 0.7rem; border-radius: 4px; font-family: 'Inter', sans-serif; font-weight: 700; }
+        pre { background: #0f172a; color: #c9d1d9; padding: 18px; border-radius: 8px; font-family: 'Courier New', monospace; font-size: 0.8rem; line-height: 1.6; overflow-x: auto; margin: 12px 0; white-space: pre; }
+        code { background: #eef2ff; color: var(--primary-dark); padding: 2px 6px; border-radius: 4px; font-family: 'Courier New', monospace; font-size: 0.85rem; }
+        pre code { background: none; color: inherit; padding: 0; }
+        table { width: 100%; border-collapse: collapse; margin: 20px 0; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+        th { background: var(--primary); color: white; padding: 12px; text-align: left; font-size: 0.9rem; }
+        td { padding: 12px; border-bottom: 1px solid #eee; font-size: 0.9rem; }
+        tr:last-child td { border-bottom: none; }
+        .checklist { list-style: none; padding: 0; }
+        .checklist li { display: flex; align-items: center; gap: 12px; padding: 10px; background: #fff; border: 1px solid #f1f5f9; margin-bottom: 8px; border-radius: 8px; }
+        .checkbox { width: 18px; height: 18px; border: 2px solid var(--primary); border-radius: 4px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: bold; color: var(--primary); }
+        .checkbox.checked { background: #e0e7ff; }
+        .badge-done { background: #d1fae5; color: var(--success); padding: 2px 8px; border-radius: 10px; font-size: 0.75rem; font-weight: 700; }
+        .badge-todo { background: #fee2e2; color: var(--danger); padding: 2px 8px; border-radius: 10px; font-size: 0.75rem; font-weight: 700; }
+        .badge-partial { background: #fef3c7; color: var(--warning); padding: 2px 8px; border-radius: 10px; font-size: 0.75rem; font-weight: 700; }
+        .badge-low { background: #dbeafe; color: #3b82f6; padding: 2px 8px; border-radius: 10px; font-size: 0.75rem; font-weight: 700; }
+        .badge-high { background: #fee2e2; color: var(--danger); padding: 2px 8px; border-radius: 10px; font-size: 0.75rem; font-weight: 700; }
+        .badge-med { background: #fef3c7; color: var(--warning); padding: 2px 8px; border-radius: 10px; font-size: 0.75rem; font-weight: 700; }
+        .status-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 16px 0; }
+        .status-card { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; background: #fafafa; border: 1px solid #e2e8f0; border-radius: 8px; }
+        .status-card.done { border-left: 3px solid var(--success); }
+        .status-card.todo { border-left: 3px solid var(--danger); }
+        .status-card .title { font-weight: 600; font-size: 0.88rem; }
+        .status-card .path { font-size: 0.75rem; color: var(--text-muted); font-family: 'Courier New', monospace; margin-top: 2px; }
+        .file-tree { font-family: 'Courier New', monospace; font-size: 0.84rem; background: #0f172a; color: #c9d1d9; border-radius: 10px; padding: 20px 24px; line-height: 1.8; }
+        .ft-dir { color: #7dd3fc; font-weight: 600; }
+        .ft-done { color: #86efac; }
+        .ft-todo { color: #fca5a5; }
+        .timeline-item { display: flex; gap: 16px; margin-bottom: 20px; }
+        .tl-week { min-width: 140px; font-weight: 700; color: var(--primary); font-size: 0.9rem; padding-top: 2px; }
+        .tl-tasks { font-size: 0.88rem; color: var(--text-muted); }
+        .tl-tasks li { list-style: none; padding: 2px 0; }
+        .tl-tasks li::before { content: '→ '; color: var(--primary); }
+        footer { text-align: center; margin-top: 60px; color: var(--text-muted); font-size: 0.85rem; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Implementation Plan: WrenAI Integration</h1>
+            <p style="color: var(--text-muted);">Lộ trình tích hợp Semantic Engine vào hệ thống Agent_SQL — từ MDL Generation đến Semantic SQL Translator.</p>
+            <div class="meta" style="margin-top: 10px;">
+                <span class="badge badge-purple">Semantic SQL Engine</span>
+                <span class="badge badge-warning">Chưa hoàn thiện</span>
+                <span>Ngày: 2026-05-20</span>
+            </div>
+        </header>
+
+        <h2>1. Overview (Tổng quan)</h2>
+        <p>Module WrenAI Integration bổ sung tầng <strong>Semantic SQL Translator</strong> vào pipeline query hiện tại. Thay vì chạy raw SQL thẳng xuống DB, hệ thống sẽ dịch <em>dot notation</em> (<code>Model.Relation.column</code>) sang dialect SQL tương ứng (PostgreSQL, MySQL, SQLite, DuckDB) thông qua <strong>sqlglot</strong>.</p>
+
+        <h3>Kiến trúc hiện tại (trước khi tích hợp)</h3>
+        <pre>Frontend (Next.js :3000)
+    │
+    ▼
+API Gateway (:8000) ──► Kafka ──► nl2sql-service (:8002)
+    │                                   │
+    │                              [LLM → Semantic SQL]
+    │                                   │
+    └──────────────────────── query-service (:8001)
+                                        │
+                              ⚠ HIỆN TẠI: raw SQL chạy thẳng xuống DB
+                                        │
+                                        ▼
+                              External Database</pre>
+
+        <h3>Kiến trúc đích (sau khi tích hợp)</h3>
+        <pre>Frontend → API Gateway → Kafka → nl2sql-service
+                                        │
+                                   [MDL + LLM → Semantic SQL]
+                                        │
+                               query-service (:8001)
+                                        │
+                              ┌─────────▼──────────┐
+                              │  Semantic Translator │  ← MỚI
+                              │  (sqlglot engine)   │
+                              │  Semantic SQL        │
+                              │  → Dialect SQL       │
+                              │  (PG/MySQL/SQLite/   │
+                              │   DuckDB)            │
+                              └─────────┬───────────┘
+                                        │
+                                        ▼
+                              External Database</pre>
+
+        <h2>2. Đã triển khai ✅</h2>
+        <div class="status-grid">
+            <div class="status-card done"><span>✅</span><div><div class="title">MDL Pydantic Models</div><div class="path">query-service/schemas/mdl.py</div></div></div>
+            <div class="status-card done"><span>✅</span><div><div class="title">MDL Pydantic Models</div><div class="path">import-service/schemas/mdl.py</div></div></div>
+            <div class="status-card done"><span>✅</span><div><div class="title">PostgreSQL generate_mdl()</div><div class="path">import-service/adapters/postgresql.py</div></div></div>
+            <div class="status-card done"><span>✅</span><div><div class="title">MongoDB generate_mdl()</div><div class="path">import-service/adapters/mongodb.py</div></div></div>
+            <div class="status-card done"><span>✅</span><div><div class="title">NL2SQL Semantic Layer Prompts</div><div class="path">nl2sql-service/core/prompts.py</div></div></div>
+            <div class="status-card done"><span>✅</span><div><div class="title">Architect + Generator + Validator Agents</div><div class="path">nl2sql-service/services/agents/</div></div></div>
+            <div class="status-card done"><span>✅</span><div><div class="title">Gatekeeper Agent</div><div class="path">nl2sql-service/services/agents/gatekeeper_agent.py</div></div></div>
+            <div class="status-card done"><span>✅</span><div><div class="title">External DB Executor (PG/MySQL/SQLite/DuckDB)</div><div class="path">query-service/core/external_executor.py</div></div></div>
+        </div>
+
+        <h2>3. Gap Analysis — Chưa làm ❌</h2>
+        <table>
+            <thead><tr><th>Thành phần</th><th>Vấn đề</th><th>Trạng thái</th></tr></thead>
+            <tbody>
+                <tr><td><strong>MDL Storage</strong></td><td>generate_mdl() chạy nhưng kết quả không được lưu vào DB/Redis</td><td><span class="badge-todo">❌ Chưa làm</span></td></tr>
+                <tr><td><strong>MDL Endpoint</strong></td><td>Không có endpoint <code>/connections/active/mdl</code></td><td><span class="badge-todo">❌ Chưa làm</span></td></tr>
+                <tr><td><strong>Semantic SQL → Dialect SQL</strong></td><td>query-service chạy thẳng SQL từ LLM xuống DB, không qua bước dịch</td><td><span class="badge-todo">❌ Core missing</span></td></tr>
+                <tr><td><strong>sqlglot / wren-core-py</strong></td><td>Chưa cài đặt trong query-service/requirements.txt</td><td><span class="badge-todo">❌ Chưa làm</span></td></tr>
+                <tr><td><strong>MySQL/SQLite/DuckDB generate_mdl()</strong></td><td>Chỉ PostgreSQL và MongoDB có generate_mdl()</td><td><span class="badge-partial">⚠ Partial</span></td></tr>
+                <tr><td><strong>schema_cache.py format</strong></td><td>Fetch markdown schema, không phải MDL JSON</td><td><span class="badge-todo">❌ Cần update</span></td></tr>
+                <tr><td><strong>3-Phase Error Recovery</strong></td><td>Repair Agent prompt có sẵn nhưng chưa được gọi tự động</td><td><span class="badge-partial">⚠ Partial</span></td></tr>
+            </tbody>
+        </table>
+
+        <h2>4. Các bước triển khai chi tiết</h2>
+
+        <div class="step">
+            <h3>Bước 1: Hoàn thiện MDL Generation cho tất cả adapters</h3>
+            <p><strong>Mục tiêu:</strong> Thêm <code>generate_mdl()</code> cho MySQL, SQLite, DuckDB — tương tự PostgreSQL, query <code>information_schema</code> để build models và relationships.</p>
+            <ul>
+                <li><strong>Tác vụ 1:</strong> Implement <code>generate_mdl()</code> trong <code>adapters/mysql.py</code> — query TABLE_NAME và COLUMNS từ information_schema.</li>
+                <li><strong>Tác vụ 2:</strong> Implement <code>generate_mdl()</code> trong <code>adapters/sqlite_adapter.py</code> và <code>adapters/duckdb_adapter.py</code>.</li>
+            </ul>
+            <div class="prompt-box">
+"Hãy implement hàm generate_mdl() trong mysql.py cho adapter WrenAI. Hàm phải query information_schema.TABLES và information_schema.COLUMNS để build danh sách models và relationships theo đúng format MDL Manifest (catalog, schema, data_source, models, relationships). Tương tự cấu trúc đã có trong postgresql.py."
+            </div>
+        </div>
+
+        <div class="step">
+            <h3>Bước 2: Lưu trữ MDL Manifest (MDL Storage)</h3>
+            <p><strong>Mục tiêu:</strong> Auto-generate và lưu MDL khi user connect DB; tạo endpoint <code>GET /connections/active/mdl</code>.</p>
+            <ul>
+                <li><strong>Tác vụ 1:</strong> Chạy SQL migration — <code>ALTER TABLE public.saved_connections ADD COLUMN IF NOT EXISTS mdl_manifest JSONB</code>.</li>
+                <li><strong>Tác vụ 2:</strong> Cập nhật <code>connection_service.py</code> để auto-save MDL khi save connection.</li>
+                <li><strong>Tác vụ 3:</strong> Thêm endpoint <code>GET /connections/active/mdl</code> trong <code>connection_router.py</code>.</li>
+            </ul>
+            <div class="prompt-box">
+"Hãy cập nhật connection_service.py để sau khi save saved_connections thành công, tự động gọi adapter.generate_mdl() và lưu kết quả vào cột mdl_manifest (JSONB). Sau đó thêm endpoint GET /connections/active/mdl trong connection_router.py để trả về MDL manifest của active connection."
+            </div>
+        </div>
+
+        <div class="step">
+            <h3>Bước 3: Cập nhật nl2sql schema_cache để dùng MDL JSON</h3>
+            <p><strong>Mục tiêu:</strong> Thay thế markdown schema bằng structured MDL manifest trong nl2sql-service.</p>
+            <ul>
+                <li><strong>Tác vụ 1:</strong> Cập nhật hàm <code>get_schema()</code> trong <code>schema_cache.py</code> — fetch MDL JSON từ import-service trước, fallback sang endpoint cũ.</li>
+                <li><strong>Tác vụ 2:</strong> Thêm hàm <code>_mdl_to_schema_text()</code> để convert MDL manifest → readable text cho LLM prompt.</li>
+            </ul>
+            <div class="prompt-box">
+"Cập nhật hàm get_schema() trong nl2sql-service/core/schema_cache.py: Thử fetch GET {IMPORT_SERVICE_URL}/connections/active/mdl trước. Nếu thành công, gọi _mdl_to_schema_text(mdl) để convert sang text. Nếu fail, fallback sang query-service /schema cũ. Thêm hàm _mdl_to_schema_text() convert MDL dict → markdown table format."
+            </div>
+        </div>
+
+        <div class="step">
+            <h3>Bước 4: Semantic SQL Translator — Core Engine</h3>
+            <p><strong>Mục tiêu:</strong> Tạo file mới <code>semantic_translator.py</code> trong query-service để dịch dot notation (Model.Rel.col) → explicit JOINs + Dialect SQL.</p>
+            <ul>
+                <li><strong>Tác vụ 1:</strong> Thêm <code>sqlglot==25.0.0</code> vào <code>query-service/requirements.txt</code>.</li>
+                <li><strong>Tác vụ 2:</strong> Implement <code>translate_semantic_sql(semantic_sql, mdl, db_type)</code> sử dụng sqlglot transpile + regex rewriter.</li>
+                <li><strong>Tác vụ 3:</strong> Tích hợp translator vào execute pipeline của query-service.</li>
+            </ul>
+            <div class="prompt-box">
+"Tạo file services/query-service/core/semantic_translator.py. File này phải implement hàm translate_semantic_sql(semantic_sql: str, mdl: dict, db_type: str) -> str. Logic: (1) build rel_lookup từ mdl.relationships, (2) dùng regex rewrite Model.Rel.col → target_table.col và inject JOIN clause, (3) dùng sqlglot.transpile() để convert sang dialect SQL tương ứng (postgres/mysql/sqlite/duckdb)."
+            </div>
+        </div>
+
+        <div class="step">
+            <h3>Bước 5: MongoDB Bypass &amp; 3-Phase Error Recovery</h3>
+            <p><strong>Mục tiêu:</strong> Đảm bảo MongoDB MQL pipeline không bị ảnh hưởng; implement execute_with_retry() cho auto-repair.</p>
+            <ul>
+                <li><strong>Tác vụ 1:</strong> Thêm hàm <code>is_mongo_query(s)</code> để detect MQL JSON, bypass Semantic Translation cho MongoDB.</li>
+                <li><strong>Tác vụ 2:</strong> Thêm <code>/repair</code> endpoint trong nl2sql-service.</li>
+                <li><strong>Tác vụ 3:</strong> Implement <code>execute_with_retry()</code> — Phase 1: translate+execute, Phase 2: gọi Repair Agent, Phase 3: re-execute.</li>
+            </ul>
+            <div class="prompt-box">
+"Thêm hàm is_mongo_query(s: str) vào query-service: parse JSON, check 'collection' và 'pipeline' keys. Trong execute pipeline, nếu db_type == 'mongodb' hoặc is_mongo_query(sql) → bypass semantic translation, dùng _execute_mongodb_mql trực tiếp. Sau đó implement execute_with_retry() với 3-phase recovery: translate→execute, nếu lỗi gọi POST {NL2SQL_URL}/repair, rồi re-execute với SQL đã sửa."
+            </div>
+        </div>
+
+        <h2>5. Lộ trình (Timeline)</h2>
+        <div>
+            <div class="timeline-item">
+                <div class="tl-week">Tuần 1 — Foundation</div>
+                <ul class="tl-tasks">
+                    <li>Thêm generate_mdl() cho MySQL, SQLite, DuckDB adapters</li>
+                    <li>Chạy SQL migration: thêm cột mdl_manifest JSONB</li>
+                    <li>Cập nhật connection_service.py — auto-save MDL khi connect</li>
+                    <li>Tạo endpoint GET /connections/active/mdl</li>
+                </ul>
+            </div>
+            <div class="timeline-item">
+                <div class="tl-week">Tuần 2 — Core Engine</div>
+                <ul class="tl-tasks">
+                    <li>Cập nhật schema_cache.py — fetch MDL JSON từ import-service</li>
+                    <li>Thêm sqlglot vào query-service/requirements.txt</li>
+                    <li>Tạo semantic_translator.py trong query-service</li>
+                    <li>Tích hợp translator vào execute pipeline</li>
+                </ul>
+            </div>
+            <div class="timeline-item">
+                <div class="tl-week">Tuần 3 — Recovery</div>
+                <ul class="tl-tasks">
+                    <li>Verify MongoDB bypass Semantic Translation (is_mongo_query check)</li>
+                    <li>Thêm /repair endpoint trong nl2sql-service</li>
+                    <li>Implement execute_with_retry() — 3-phase error recovery</li>
+                </ul>
+            </div>
+            <div class="timeline-item">
+                <div class="tl-week">Tuần 4 — Testing</div>
+                <ul class="tl-tasks">
+                    <li>Unit test: test_semantic_translator.py</li>
+                    <li>Integration test: NL → Semantic SQL → Dialect SQL → DB</li>
+                    <li>Test PostgreSQL, MySQL, SQLite, MongoDB</li>
+                    <li>Performance test schema cache với MDL</li>
+                </ul>
+            </div>
+        </div>
+
+        <h2>6. Progress Report: Checklist triển khai</h2>
+        <p><strong>Ngày cập nhật:</strong> 20/05/2026 &nbsp;|&nbsp; <strong>Trạng thái tổng thể:</strong> Chưa hoàn thiện</p>
+
+        <h4>Phase 1: MDL Generation</h4>
+        <ul class="checklist">
+            <li><div class="checkbox checked">✓</div>postgresql.py — generate_mdl() hoàn thiện</li>
+            <li><div class="checkbox checked">✓</div>mongodb.py — generate_mdl() hoàn thiện</li>
+            <li><div class="checkbox"></div>mysql.py — thêm generate_mdl()</li>
+            <li><div class="checkbox"></div>sqlite_adapter.py — thêm generate_mdl()</li>
+            <li><div class="checkbox"></div>duckdb_adapter.py — thêm generate_mdl()</li>
+        </ul>
+
+        <h4>Phase 2: MDL Storage</h4>
+        <ul class="checklist">
+            <li><div class="checkbox"></div>Supabase migration: ALTER TABLE saved_connections ADD COLUMN mdl_manifest JSONB</li>
+            <li><div class="checkbox"></div>connection_service.py — save MDL khi connect</li>
+            <li><div class="checkbox"></div>Thêm endpoint GET /connections/active/mdl</li>
+            <li><div class="checkbox"></div>Thêm endpoint PUT /connections/{'{id}'}/mdl (refresh)</li>
+        </ul>
+
+        <h4>Phase 3: nl2sql Schema Update</h4>
+        <ul class="checklist">
+            <li><div class="checkbox"></div>schema_cache.py — fetch MDL JSON từ import-service</li>
+            <li><div class="checkbox"></div>Thêm _mdl_to_schema_text() converter</li>
+            <li><div class="checkbox"></div>Test LLM nhận đúng MDL format trong prompt</li>
+        </ul>
+
+        <h4>Phase 4: Semantic Translator</h4>
+        <ul class="checklist">
+            <li><div class="checkbox"></div>Thêm sqlglot vào requirements.txt</li>
+            <li><div class="checkbox"></div>Tạo semantic_translator.py</li>
+            <li><div class="checkbox"></div>Tích hợp translator vào execute pipeline</li>
+            <li><div class="checkbox"></div>Unit test: test_semantic_translator.py</li>
+        </ul>
+
+        <h4>Phase 5 &amp; 6: MongoDB + Error Recovery</h4>
+        <ul class="checklist">
+            <li><div class="checkbox"></div>Verify MongoDB bypass Semantic Translation</li>
+            <li><div class="checkbox"></div>Test MQL JSON execution path end-to-end</li>
+            <li><div class="checkbox"></div>Thêm /repair endpoint trong nl2sql-service</li>
+            <li><div class="checkbox"></div>Implement execute_with_retry()</li>
+            <li><div class="checkbox"></div>Test 3-phase recovery flow</li>
+        </ul>
+
+        <h2>7. Rủi ro và giải pháp</h2>
+        <table>
+            <thead><tr><th>Rủi ro</th><th>Xác suất</th><th>Tác động</th><th>Giải pháp</th></tr></thead>
+            <tbody>
+                <tr><td>sqlglot không parse được Semantic SQL dot notation</td><td><span class="badge-med">Trung bình</span></td><td><span class="badge-high">Cao</span></td><td>Implement regex rewriter riêng làm fallback (_rewrite_joins)</td></tr>
+                <tr><td>MDL generation chậm khi schema lớn (&gt;100 tables)</td><td><span class="badge-low">Thấp</span></td><td><span class="badge-med">Trung bình</span></td><td>Cache MDL trong Supabase, chỉ regenerate khi connection thay đổi</td></tr>
+                <tr><td>LLM sinh SQL không đúng MDL model names</td><td><span class="badge-med">Trung bình</span></td><td><span class="badge-high">Cao</span></td><td>Validator Agent đã có rule kiểm tra model names</td></tr>
+                <tr><td>wren-core-py build failed trên Windows</td><td><span class="badge-high">Cao</span></td><td><span class="badge-low">Thấp</span></td><td>Đã chọn sqlglot (Python thuần) — không cần Rust build</td></tr>
+                <tr><td>MongoDB MQL bị ảnh hưởng bởi Semantic Translator</td><td><span class="badge-low">Thấp</span></td><td><span class="badge-high">Cao</span></td><td>is_mongo_query() check bypass trước khi translate</td></tr>
+            </tbody>
+        </table>
+
+        <h2>8. Cấu trúc file sau khi hoàn thiện</h2>
+        <div class="file-tree"><span class="ft-dir">services/</span>
+├── <span class="ft-dir">import-service/</span>
+│   ├── <span class="ft-dir">adapters/</span>
+│   │   ├── postgresql.py     <span class="ft-done">✅ generate_mdl() xong</span>
+│   │   ├── mongodb.py        <span class="ft-done">✅ generate_mdl() xong</span>
+│   │   ├── mysql.py          <span class="ft-todo">❌ Cần thêm generate_mdl()</span>
+│   │   ├── sqlite_adapter.py <span class="ft-todo">❌ Cần thêm generate_mdl()</span>
+│   │   └── duckdb_adapter.py <span class="ft-todo">❌ Cần thêm generate_mdl()</span>
+│   ├── <span class="ft-dir">routers/</span>
+│   │   └── connection_router.py <span class="ft-todo">❌ Cần endpoint /active/mdl</span>
+│   └── <span class="ft-dir">services/</span>
+│       └── connection_service.py <span class="ft-todo">❌ Cần lưu MDL khi save</span>
+│
+├── <span class="ft-dir">nl2sql-service/</span>
+│   └── <span class="ft-dir">core/</span>
+│       ├── schema_cache.py   <span class="ft-todo">❌ Cần update fetch MDL JSON</span>
+│       └── prompts.py        <span class="ft-done">✅ Semantic Layer prompts xong</span>
+│
+└── <span class="ft-dir">query-service/</span>
+    ├── <span class="ft-dir">core/</span>
+    │   ├── external_executor.py   <span class="ft-done">✅ Xong</span>
+    │   └── semantic_translator.py <span class="ft-todo">❌ File mới cần tạo</span>
+    └── requirements.txt       <span class="ft-todo">❌ Thêm sqlglot==25.0.0</span></div>
+
+        <footer>
+            <p>Agent SQL — WrenAI Integration Plan — 2026-05-20</p>
+        </footer>
+    </div>
+</body>
+</html>

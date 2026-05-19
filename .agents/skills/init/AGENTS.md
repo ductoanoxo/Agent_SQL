@@ -1,80 +1,19 @@
-# Agent Instructions
+# Repository Guidelines
 
-## References
+## Project Structure & Module Organization
+This repository is a Docker-first monorepo for Agent SQL. Core application code lives in `frontend/` and `services/`. Use `frontend/src/app`, `frontend/src/components`, and `frontend/src/lib` for the Next.js UI. Backend microservices live in `services/api-gateway`, `services/nl2sql-service`, `services/query-service`, and `services/import-service`, each with its own `main.py`, `requirements.txt`, and Dockerfile. Shared database assets are in `database/`; test fixtures and sample files are in `test_data/`. Keep product and architecture notes in `docs/`.
 
-- Start with [CLAUDE.md](CLAUDE.md) for commands, architecture, request flow, and env setup.
-- For high-level product context, see [README.md](README.md) (Vietnamese).
-- For frontend work, read [frontend/AGENTS.md](frontend/AGENTS.md) before coding — Next.js 16 has breaking changes.
+## Build, Test, and Development Commands
+Run the full stack with `docker compose up --build`; this starts the frontend, all FastAPI services, and Kafka with hot reload. Bring up disposable test databases with `docker compose -f docker-compose.test.yml up -d` and tear them down with `docker compose -f docker-compose.test.yml down -v`. For the frontend only, use `cd frontend && npm run dev`, `npm run build`, and `npm run lint`. For Python tests, run `pytest` from the repo root or scope to a service, for example `pytest services/query-service/tests` or `pytest tests/integration`.
 
-## Commands (quick reference)
+## Coding Style & Naming Conventions
+Python code uses 4-space indentation, snake_case modules, and clear service boundaries. Keep FastAPI routers, schemas, core utilities, and domain models separated as the current folders do. TypeScript/React files use PascalCase for components such as `DashboardPanel.tsx`, camelCase for helpers, and colocated styles like `page.module.css`. Follow the existing ESLint setup in `frontend/eslint.config.mjs`; no formatter config is checked in, so keep edits consistent with surrounding code.
 
-```bash
-docker compose up --build     # start all 4 services with hot-reload
-docker compose down           # stop all
-cd frontend && npm run dev    # frontend only (port 3000, needs api-gateway on 8000)
-cd frontend && npm run lint   # ESLint (no Python lint/typecheck exists)
+## Testing Guidelines
+Pytest is the primary backend test framework; place service-specific tests under each service’s `tests/` directory and broader flows in `tests/integration/`. Name files `test_*.py`. Performance checks live in `tests/performance/load_test.js` and use `k6`. Add or update tests whenever changing SQL validation, routing, import flows, or agent orchestration.
 
-# Run a single backend service without Docker:
-cd services/<service> && uvicorn main:app --reload --host 0.0.0.0 --port <port>
+## Commit & Pull Request Guidelines
+Recent history mixes short fixes (`fix no active database`) with brief generic subjects (`Update`) and merge commits. Prefer short, imperative commit messages that name the area changed, such as `query-service: tighten SQL validation`. Pull requests should include a clear summary, affected services, test evidence, linked issues, and screenshots for frontend changes.
 
-# Tests — must run from within the service directory:
-cd services/query-service && pytest
-cd services/nl2sql-service && pytest
-cd services/api-gateway && pytest
-
-# Seed database (paths inside run_seed.py are hardcoded — fix before running):
-python database/run_seed.py
-```
-
-## Ports and URLs
-
-| Service | Host port | Docker internal listener | Health check |
-|---|---|---|---|
-| api-gateway | 8000 | 8000 | `GET /` |
-| query-service | 8001 | 8000 | `GET /health` |
-| nl2sql-service | 8002 | 8000 | `GET /health` |
-| frontend | 3000 | 3000 | `GET /` |
-
-**Critical**: Inside Docker, services reach each other via container names (`http://nl2sql-service:8000`). Outside Docker, use `localhost` with the host port. The api-gateway's docker-compose env overrides use the container-name URLs.
-
-## Architecture (hard to infer from file structure)
-
-Schema lives in two places — keep them synchronized:
-1. **`database/seed.sql`** — the actual DDL + seed data (DROP TABLE IF EXISTS, then CREATE TABLE, then INSERT).
-2. **`services/nl2sql-service/core/prompts.py`** → `DATABASE_SCHEMA` — the embedded schema the LLM agents read. Must be manually updated when seed.sql changes.
-
-**There is no migration system.** Schema changes require updating both files and re-seeding.
-
-**No Python type-checker or linter is configured.** Only ESLint exists for the frontend. If you add Python linting/typing tooling, add the commands here.
-
-## Request flow
-
-```
-Frontend (3000) → POST /ask → API Gateway (8000)
-  → POST /generate-sql → NL2SQL Service (8002)
-    Agent 1: Architect (tables, joins, grouping)
-    Agent 2: SQL Generator (PostgreSQL SELECT)
-    Agent 3: Validator (safety/correctness check)
-  → POST /execute → Query Service (8001)
-    security.py validation → psycopg2 → Supabase PostgreSQL
-  → Gateway logs to query_history.json → returns combined result to frontend
-```
-
-## SQL safety
-
-Validation is layered — **do not weaken either layer:**
-1. **Validator Agent** (LLM) in `services/nl2sql-service/services/agents/validator_agent.py`
-2. **`services/query-service/core/security.py`** — SELECT-only enforcement, forbidden keywords (INSERT/UPDATE/DELETE/DROP/ALTER/TRUNCATE/EXEC), dangerous patterns (semicolons, `--`, `/*`, `xp_`, `LOAD_FILE`, `INTO OUTFILE`)
-
-Modifying one without the other creates a gap.
-
-## Gotchas
-
-- **`database/run_seed.py`** contains hardcoded absolute paths (`/home/traductoan/Seminar_Final/...`). Fix them before running on any other machine.
-- **`services/nl2sql-service/.env.example`** contains a real OpenRouter API key. Never commit real keys; this one is already exposed.
-- **No `.env.example` for frontend** — only `.env` exists. Required var: `NEXT_PUBLIC_API_URL=http://localhost:8000`.
-- **History is file-based**, not a database. Stored as `query_history.json` in the api-gateway container. Path set via `HISTORY_FILE` env var.
-- **LLM agents are lazily initialized** on first request, not at startup. LLM temperature is 0.1 for all agents.
-- **LLM JSON parsing** strips markdown fences and retries on parse failures (see `core/llm_client.py`). Agents re-prompt the LLM if JSON is invalid.
-- **Tests use `sys.path.insert`** to import modules from parent dir. Run pytest from the service root, not the repo root.
-- **Docker uses Aliyun PyPI mirrors** for Python packages and **npmmirror** for npm. May cause issues outside Asia.
+## Security & Service Rules
+Do not commit real secrets in `.env` files. Treat user prompts, SQL, and connection details as untrusted input. Before changing `services/nl2sql-service` or `services/query-service`, read their local `AGENTS.md` files and preserve the documented validation and safety constraints.

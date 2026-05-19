@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Implementation Plan & Progress Report: Agent SQL</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #6366f1;
+            --primary-dark: #4f46e5;
+            --bg: #f5f3ff;
+            --card-bg: #ffffff;
+            --text-main: #1e1b4b;
+            --text-muted: #475569;
+            --danger: #ef4444;
+            --success: #10b981;
+            --accent: #f8fafc;
+            --warning: #f59e0b;
+        }
+        body { font-family: 'Inter', sans-serif; background-color: var(--bg); color: var(--text-main); line-height: 1.6; margin: 0; padding: 0; }
+        .container { max-width: 900px; margin: 40px auto; padding: 40px; background: var(--card-bg); border-radius: 16px; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1); }
+        header { border-bottom: 2px solid #eef2ff; margin-bottom: 30px; padding-bottom: 20px; }
+        h1 { font-size: 2.5rem; font-weight: 700; color: var(--primary); margin: 0 0 10px 0; }
+        .meta { display: flex; gap: 20px; font-size: 0.9rem; color: var(--text-muted); flex-wrap: wrap; }
+        .badge { padding: 4px 12px; border-radius: 9999px; font-weight: 600; text-transform: uppercase; font-size: 0.75rem; }
+        .badge-purple { background: #e0e7ff; color: var(--primary); }
+        .badge-green { background: #d1fae5; color: var(--success); }
+        .badge-blue { background: #dbeafe; color: #3b82f6; }
+        .badge-warning { background: #fef3c7; color: var(--warning); }
+        h2 { font-size: 1.5rem; margin-top: 40px; border-left: 4px solid var(--primary); padding-left: 15px; color: var(--text-main); }
+        h3 { font-size: 1.1rem; font-weight: 600; color: var(--primary-dark); margin-top: 20px; }
+        h4 { font-size: 0.95rem; font-weight: 600; color: var(--text-main); margin-top: 16px; }
+        p { color: var(--text-muted); margin-bottom: 12px; }
+        .step { margin-bottom: 30px; padding: 24px; background: #fafafa; border-radius: 12px; border: 1px solid #e2e8f0; }
+        .prompt-box { background: #0f172a; color: #f1f5f9; padding: 20px; border-radius: 8px; font-family: 'Courier New', Courier, monospace; position: relative; margin-top: 15px; border-left: 4px solid var(--primary); font-size: 0.85rem; line-height: 1.6; white-space: pre-wrap; }
+        .prompt-box::before { content: "PROMPT GỬI AI AGENT"; position: absolute; top: -10px; right: 15px; background: var(--primary); color: white; padding: 2px 10px; font-size: 0.7rem; border-radius: 4px; font-family: 'Inter', sans-serif; font-weight: 700; }
+        pre { background: #0f172a; color: #c9d1d9; padding: 18px; border-radius: 8px; font-family: 'Courier New', monospace; font-size: 0.82rem; line-height: 1.6; overflow-x: auto; border: 1px solid #e2e8f0; margin: 12px 0; }
+        code { background: #eef2ff; color: var(--primary-dark); padding: 2px 6px; border-radius: 4px; font-family: 'Courier New', monospace; font-size: 0.85rem; }
+        pre code { background: none; color: inherit; padding: 0; }
+        table { width: 100%; border-collapse: collapse; margin: 20px 0; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+        th { background: var(--primary); color: white; padding: 12px; text-align: left; font-size: 0.9rem; }
+        td { padding: 12px; border-bottom: 1px solid #eee; font-size: 0.9rem; }
+        tr:last-child td { border-bottom: none; }
+        .checklist { list-style: none; padding: 0; }
+        .checklist li { display: flex; align-items: center; gap: 12px; padding: 10px; background: #fff; border: 1px solid #f1f5f9; margin-bottom: 8px; border-radius: 8px; }
+        .checkbox { width: 18px; height: 18px; border: 2px solid var(--primary); border-radius: 4px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: bold; color: var(--primary); }
+        .checkbox.checked { background: #e0e7ff; }
+        .tag { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 0.72rem; font-weight: 600; }
+        .tag-critical { background: #fee2e2; color: var(--danger); }
+        .tag-high { background: #fef3c7; color: var(--warning); }
+        .tag-medium { background: #dbeafe; color: #3b82f6; }
+        .tag-ok { background: #d1fae5; color: var(--success); }
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
+        .info-card { background: #fafafa; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; }
+        .info-card .card-title { font-size: 0.88rem; font-weight: 600; color: var(--primary); margin-bottom: 8px; }
+        .info-card p { font-size: 0.85rem; margin: 0; }
+        .service-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 16px 0; }
+        .service-card { background: #f0f4ff; border: 1px solid #c7d2fe; border-radius: 8px; padding: 14px; text-align: center; }
+        .service-port { font-size: 1.2rem; font-weight: 700; color: var(--primary); }
+        .service-name { font-size: 0.82rem; font-weight: 600; color: var(--text-main); margin-top: 4px; }
+        .service-tech { font-size: 0.72rem; color: var(--text-muted); margin-top: 2px; }
+        footer { text-align: center; margin-top: 60px; color: var(--text-muted); font-size: 0.85rem; }
+        nav { background: #f0f4ff; border-radius: 10px; padding: 12px 20px; margin-bottom: 20px; display: flex; gap: 16px; flex-wrap: wrap; }
+        nav a { color: var(--primary); text-decoration: none; font-size: 0.88rem; font-weight: 600; }
+        nav a:hover { text-decoration: underline; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Implementation Plan: Agent SQL</h1>
+            <p style="color: var(--text-muted);">Kế hoạch triển khai chi tiết cho 2 chức năng cốt lõi của hệ thống: Cloud DB Connection và Import Local Data.</p>
+            <div class="meta" style="margin-top: 10px;">
+                <span class="badge badge-purple">NL2SQL Multi-Agent</span>
+                <span class="badge badge-green">Cloud DB Connection</span>
+                <span class="badge badge-blue">Import Local Data</span>
+                <span class="badge badge-warning">Microservices</span>
+            </div>
+        </header>
+
+        <nav>
+            <a href="#architecture">Kiến trúc</a>
+            <a href="#cloud-db">Cloud DB Connection</a>
+            <a href="#import-file">Import Local Data</a>
+            <a href="#nl2sql">NL2SQL Pipeline</a>
+            <a href="#kafka">Kafka</a>
+            <a href="#checklist">Checklist</a>
+        </nav>
+
+        <h2 id="architecture">1. Overview — Tổng Quan Kiến Trúc</h2>
+        <p>Agent SQL là hệ thống NL2SQL đa agent với kiến trúc microservices. 4 backend services giao tiếp bất đồng bộ qua Apache Kafka.</p>
+
+        <div class="service-grid">
+            <div class="service-card">
+                <div class="service-port">3000</div>
+                <div class="service-name">Frontend</div>
+                <div class="service-tech">Next.js 16.2 · React 19 · TypeScript</div>
+            </div>
+            <div class="service-card">
+                <div class="service-port">8000</div>
+                <div class="service-name">API Gateway</div>
+                <div class="service-tech">FastAPI · Kafka Producer</div>
+            </div>
+            <div class="service-card">
+                <div class="service-port">8002</div>
+                <div class="service-name">NL2SQL Service</div>
+                <div class="service-tech">FastAPI · Gemini / OpenAI</div>
+            </div>
+            <div class="service-card">
+                <div class="service-port">8001</div>
+                <div class="service-name">Query Service</div>
+                <div class="service-tech">FastAPI · DuckDB · psycopg2</div>
+            </div>
+            <div class="service-card">
+                <div class="service-port">8003</div>
+                <div class="service-name">Import Service</div>
+                <div class="service-tech">FastAPI · pandas · pyarrow</div>
+            </div>
+            <div class="service-card">
+                <div class="service-port">9092</div>
+                <div class="service-name">Apache Kafka</div>
+                <div class="service-tech">4 Topics · Async Messaging</div>
+            </div>
+        </div>
+
+        <pre>Frontend (3000)
+    │ HTTP REST
+    ▼
+API Gateway (8000)
+    ├──→ [Proxy] /import/* /connections/* ──→ Import Service (8003)
+    │                                              ├── PostgreSQL Adapter
+    │                                              ├── MySQL Adapter
+    │                                              ├── MongoDB Adapter
+    │                                              ├── File Adapter (CSV/Excel/JSON)
+    │                                              └── Connection CRUD
+    │
+    └──→ [Kafka] ──→ nl2sql.requests ──→ NL2SQL Service (8002)
+                                              └── 5-Agent Pipeline
+                                                   → nl2sql.responses
+         [Kafka] ──→ query.requests ──→ Query Service (8001)
+                                              ├── external_executor.py
+                                              └── storage_executor.py (DuckDB)
+                                                   → query.responses
+
+Storage Layer:
+    Supabase (PostgreSQL)    External DBs         Supabase Storage
+    • saved_connections      • PostgreSQL          • Parquet files
+    • import_registry        • MySQL               • DuckDB reads
+    • dashboards             • MongoDB, etc</pre>
+
+        <table>
+            <thead><tr><th>Thành phần</th><th>Công nghệ</th><th>Vai trò</th></tr></thead>
+            <tbody>
+                <tr><td>Frontend</td><td>Next.js, React, TailwindCSS, Recharts</td><td>UI, state, visualizations</td></tr>
+                <tr><td>API Gateway</td><td>FastAPI, aiokafka</td><td>Orchestrator, router, Kafka producer/consumer</td></tr>
+                <tr><td>NL2SQL Service</td><td>FastAPI, Gemini/OpenAI/OpenRouter</td><td>Multi-agent AI pipeline</td></tr>
+                <tr><td>Query Service</td><td>FastAPI, psycopg2, DuckDB</td><td>SQL executor, security</td></tr>
+                <tr><td>Import Service</td><td>FastAPI, pandas, pyarrow</td><td>Data source manager, file processor</td></tr>
+                <tr><td>Message Broker</td><td>Apache Kafka</td><td>Async communication, decoupling</td></tr>
+                <tr><td>Primary DB</td><td>Supabase (PostgreSQL)</td><td>Connections, dashboards, metadata</td></tr>
+                <tr><td>Semantic Layer</td><td>wren-core-py (Rust)</td><td>Semantic SQL → dialect SQL</td></tr>
+            </tbody>
+        </table>
+
+        <h2 id="cloud-db">2. Các bước triển khai — Cloud DB Connection</h2>
+        <p>Kết nối đến database từ xa (PostgreSQL, MySQL, MongoDB...), chọn bảng cần làm việc, đăng ký làm nguồn dữ liệu. Data không được copy — mọi query thực thi trực tiếp trên DB nguồn.</p>
+
+        <div class="step">
+            <h3>Bước 1: Test Connection &amp; List Sources</h3>
+            <p><strong>Mục tiêu:</strong> Xác minh kết nối và liệt kê danh sách bảng/collection từ DB nguồn.</p>
+            <ul>
+                <li><strong>Tác vụ 1:</strong> Implement <code>BaseAdapter.test_connection()</code> — mở kết nối thật, chạy SELECT 1.</li>
+                <li><strong>Tác vụ 2:</strong> Implement <code>BaseAdapter.list_sources()</code> — query information_schema / SHOW TABLES.</li>
+            </ul>
+            <div class="prompt-box">
+POST /import/test-connection
+  → API Gateway proxy → Import Service (8003)
+  → Tạo Adapter (postgresql.py / mysql.py / ...)
+  → Adapter.test_connection() → SELECT 1
+  ← { success: true } hoặc { success: false, error: "..." }
+
+POST /import/list-sources
+  → Adapter.list_sources()
+       PostgreSQL: SELECT table_name FROM information_schema.tables
+       MySQL:      SHOW TABLES
+       MongoDB:    db.list_collection_names()
+  ← { sources: [{name, estimated_rows, columns: [{name, type}]}] }
+            </div>
+        </div>
+
+        <div class="step">
+            <h3>Bước 2: Execute Import &amp; Activate Connection</h3>
+            <p><strong>Mục tiêu:</strong> Lưu connection vào Supabase và invalidate schema cache của NL2SQL service.</p>
+            <ul>
+                <li><strong>Tác vụ 1:</strong> INSERT vào <code>public.saved_connections</code> và <code>public.import_registry</code>.</li>
+                <li><strong>Tác vụ 2:</strong> Gọi <code>GET /schema/refresh</code> → NL2SQL Service để invalidate cache 30s.</li>
+            </ul>
+            <div class="prompt-box">
+POST /import/execute (connection_params + selected_tables)
+→ Import Service:
+     INSERT public.saved_connections { db_type, host, port, ... }
+     INSERT public.import_registry { connection_id, table_name, schema }
+     SET is_active = true
+     GET /schema/refresh → NL2SQL Service (invalidate cache 30s)
+← { success: true, connection_id: "..." }
+→ ConnectionSidebar cập nhật
+            </div>
+        </div>
+
+        <div class="step">
+            <h3>Bước 3: Query thực thi qua External Executor</h3>
+            <p><strong>Mục tiêu:</strong> Query Service nhận biết <code>db_type</code> và kết nối trực tiếp external DB để thực thi SQL.</p>
+            <ul>
+                <li><strong>Tác vụ 1:</strong> Implement routing logic trong <code>external_executor.py</code> (PG, MySQL, MongoDB, SQLite).</li>
+                <li><strong>Tác vụ 2:</strong> Implement connection pooling với asyncpg / aiomysql.</li>
+            </ul>
+            <div class="prompt-box">
+Query Service nhận: { sql_query, connection_params { db_type: "postgresql" } }
+→ external_executor.py
+→ psycopg2.connect(host, port, database, user, password)
+→ cursor.execute(sql_query)
+← { columns, rows, row_count }
+            </div>
+        </div>
+
+        <h3>Database Adapters</h3>
+        <table>
+            <thead><tr><th>File</th><th>Database</th><th>Driver Python</th><th>Trạng thái</th></tr></thead>
+            <tbody>
+                <tr><td><code>adapters/postgresql.py</code></td><td>PostgreSQL / Supabase</td><td>psycopg2-binary</td><td><span class="tag tag-ok">✓ Có</span></td></tr>
+                <tr><td><code>adapters/mysql.py</code></td><td>MySQL / MariaDB</td><td>PyMySQL</td><td><span class="tag tag-ok">✓ Có</span></td></tr>
+                <tr><td><code>adapters/mongodb.py</code></td><td>MongoDB</td><td>motor (async)</td><td><span class="tag tag-ok">✓ Có</span></td></tr>
+                <tr><td><code>adapters/sqlite_adapter.py</code></td><td>SQLite</td><td>sqlite3 (stdlib)</td><td><span class="tag tag-ok">✓ Có</span></td></tr>
+                <tr><td><code>adapters/duckdb_adapter.py</code></td><td>DuckDB</td><td>duckdb</td><td><span class="tag tag-ok">✓ Có</span></td></tr>
+                <tr><td><code>adapters/redis_adapter.py</code></td><td>Redis</td><td>redis-py</td><td><span class="tag tag-ok">✓ Có</span></td></tr>
+            </tbody>
+        </table>
+
+        <h3>Known Issues — Cloud DB Connection</h3>
+        <table>
+            <thead><tr><th>Issue</th><th>Mức độ</th><th>TODO</th></tr></thead>
+            <tbody>
+                <tr><td>Passwords lưu plain-text</td><td><span class="tag tag-critical">Critical</span></td><td>Implement AES-256 encryption</td></tr>
+                <tr><td>Active connection không filter theo user_id</td><td><span class="tag tag-high">High</span></td><td>Thêm WHERE user_id = $current_user</td></tr>
+                <tr><td>Dual connection systems (gateway vs import)</td><td><span class="tag tag-medium">Medium</span></td><td>Consolidate về 1 source of truth</td></tr>
+                <tr><td>Không có connection pooling</td><td><span class="tag tag-medium">Medium</span></td><td>Implement asyncpg / aiomysql pool</td></tr>
+            </tbody>
+        </table>
+
+        <h2 id="import-file">3. Các bước triển khai — Import Local Data</h2>
+        <p>Upload file dữ liệu từ máy tính. Hệ thống parse bằng pandas, chuyển đổi sang Parquet, lưu Supabase Storage. Khi query, DuckDB load Parquet và thực thi SQL.</p>
+
+        <div class="step">
+            <h3>Bước 1: Upload File &amp; Detect Schema</h3>
+            <p><strong>Mục tiêu:</strong> Parse file bằng pandas, tự động nhận diện schema và chuẩn bị preview.</p>
+            <ul>
+                <li><strong>Tác vụ 1:</strong> Implement <code>FileAdapter.parse_file()</code> hỗ trợ .csv, .xlsx, .json, .parquet, .sql.</li>
+                <li><strong>Tác vụ 2:</strong> Detect schema: <code>{column_name: dtype}</code>, lưu temp với <code>file_id</code>.</li>
+            </ul>
+            <div class="prompt-box">
+POST /import/upload-file (multipart/form-data)
+→ Import Service:
+     Detect file type theo extension
+     .csv   → pandas.read_csv()
+     .xlsx  → pandas.read_excel()
+     .json  → pandas.read_json()
+     .parquet → pd.read_parquet()
+     → Detect schema: {column_name: dtype}
+     → Lưu temp với file_id
+← { file_id: "abc123", sources: [{name, columns: [{name, type}]}] }
+            </div>
+        </div>
+
+        <div class="step">
+            <h3>Bước 2: Convert to Parquet &amp; Upload Storage</h3>
+            <p><strong>Mục tiêu:</strong> Chuyển đổi DataFrame sang Parquet và lưu lên Supabase Storage.</p>
+            <ul>
+                <li><strong>Tác vụ 1:</strong> Convert DataFrame → Parquet với pyarrow, upload lên bucket "imports".</li>
+                <li><strong>Tác vụ 2:</strong> INSERT vào <code>saved_connections</code> với <code>db_type: "file"</code> và <code>storage_path</code>.</li>
+            </ul>
+            <div class="prompt-box">
+POST /import/execute-file { file_id, tables, name }
+→ Import Service:
+     Read DataFrame từ temp
+     Convert → Parquet (pyarrow)
+     Upload → Supabase Storage:
+       bucket: "imports"
+       path: "{user_id}/{file_id}/{table_name}.parquet"
+     INSERT public.saved_connections { db_type: "file", storage_path, is_active: true }
+     GET /schema/refresh → NL2SQL Service
+← { success: true, connection_id: "..." }
+            </div>
+        </div>
+
+        <div class="step">
+            <h3>Bước 3: Query trên File Data qua DuckDB</h3>
+            <p><strong>Mục tiêu:</strong> Query Service nhận biết <code>db_type == "file"</code> và sử dụng DuckDB in-memory để thực thi.</p>
+            <ul>
+                <li><strong>Tác vụ 1:</strong> Implement <code>storage_executor.py</code> — download Parquet từ Supabase Storage, load vào DuckDB.</li>
+                <li><strong>Tác vụ 2:</strong> Validate SQL (chỉ SELECT), scope check (chỉ query bảng trong allowed_tables).</li>
+            </ul>
+            <div class="prompt-box">
+Query Service nhận: { sql_query, connection_params { db_type: "file" } }
+→ storage_executor.py:
+     Download Parquet từ Supabase Storage (HTTP)
+     Load vào DuckDB in-memory:
+       CREATE TABLE t AS SELECT * FROM parquet_scan('...')
+     Validate SQL (chỉ SELECT, không DML)
+     Scope check: chỉ query bảng trong allowed_tables
+     Execute trên DuckDB
+← { columns, rows, row_count }
+            </div>
+        </div>
+
+        <h3>SQL Security Validation</h3>
+        <pre>BLOCKED_KEYWORDS = [
+    "INSERT", "UPDATE", "DELETE", "DROP", "ALTER",
+    "CREATE", "TRUNCATE", "EXEC", "EXECUTE", "CALL"
+]
+
+def validate_sql(sql: str) -> tuple[bool, str]:
+    sql_upper = sql.upper().strip()
+    if not sql_upper.startswith(("SELECT", "WITH")):
+        return False, "Only SELECT queries are allowed"
+    for keyword in BLOCKED_KEYWORDS:
+        if f" {keyword} " in f" {sql_upper} ":
+            return False, f"Keyword '{keyword}' not allowed"
+    return True, ""</pre>
+
+        <h3>Known Issues — Import Local Data</h3>
+        <table>
+            <thead><tr><th>Issue</th><th>Mức độ</th><th>TODO</th></tr></thead>
+            <tbody>
+                <tr><td>Không có file size limit</td><td><span class="tag tag-high">High</span></td><td>Max 100MB, trả 413 nếu vượt</td></tr>
+                <tr><td>Parquet không được cleanup</td><td><span class="tag tag-medium">Medium</span></td><td>TTL 30 ngày + cleanup cron job</td></tr>
+                <tr><td>DuckDB load toàn bộ file vào memory</td><td><span class="tag tag-medium">Medium</span></td><td>Implement lazy loading / streaming</td></tr>
+                <tr><td>SQL injection qua table name</td><td><span class="tag tag-medium">Medium</span></td><td>Whitelist table names từ connection scope</td></tr>
+            </tbody>
+        </table>
+
+        <h2 id="nl2sql">4. Multi-Agent NL2SQL Pipeline</h2>
+        <p>Hệ thống 5 agent AI xử lý câu hỏi ngôn ngữ tự nhiên → sinh SQL, áp dụng cho cả Cloud DB Connection và Import Local Data.</p>
+
+        <div class="step">
+            <h3>Luồng 5 Agents</h3>
+            <pre>Input: { query: "Tổng doanh thu theo tháng", connection_params }
+             ↓
+[Agent 1] GATEKEEPER
+  → Câu hỏi có liên quan đến data?
+  → Câu hỏi có rõ ràng, đủ thông tin?
+  ✓ Pass                    ✗ Reject + explanation
+             ↓
+[Agent 2] ARCHITECT
+  → Fetch schema từ cache (TTL 30s) hoặc query DB
+  → Phân tích intent: aggregation + GROUP BY month
+  → Xác định bảng liên quan: orders, order_items
+  → Lập query plan: JOIN + GROUP BY MONTH + SUM
+             ↓
+[Agent 3] GENERATOR
+  → Sinh SQL từ query plan (LLM: Gemini/OpenAI/OR)
+    SELECT DATE_TRUNC('month', o.created_at) month,
+           SUM(oi.price * oi.qty) revenue
+    FROM orders o
+    JOIN order_items oi ON o.id = oi.order_id
+    GROUP BY 1 ORDER BY 1
+             ↓
+[Agent 4] VALIDATOR
+  → Kiểm tra SQL syntax hợp lệ
+  → Kiểm tra bảng/cột tồn tại trong schema
+  → Chỉ SELECT (không DML)
+  ✓ Valid → Output    ✗ Fail → quay về Generator
+             ↓
+Output: { sql_query, explanation, intermediate_steps }
+
+[Agent 5] REPAIR (khi query thất bại sau execution)
+  Input: { sql_failed, error_message, schema }
+  → Phân tích lỗi: syntax? wrong table? wrong column?
+  → Sửa SQL → Thử lại (tối đa 3 lần)</pre>
+        </div>
+
+        <table>
+            <thead><tr><th>Provider</th><th>Model</th><th>Ưu tiên</th><th>Fallback khi</th></tr></thead>
+            <tbody>
+                <tr><td>Google Gemini</td><td>gemini-1.5-pro</td><td>Primary</td><td>Rate limit / error</td></tr>
+                <tr><td>OpenAI</td><td>gpt-4o</td><td>Fallback 1</td><td>Gemini fail</td></tr>
+                <tr><td>OpenRouter</td><td>claude-3.5-sonnet</td><td>Fallback 2</td><td>OpenAI fail</td></tr>
+            </tbody>
+        </table>
+
+        <h2 id="kafka">5. Kafka Communication</h2>
+        <p>4 Kafka topics cho giao tiếp bất đồng bộ giữa API Gateway, NL2SQL Service và Query Service. Mỗi request được identify bởi <code>correlation_id</code> (UUID4).</p>
+
+        <div class="step">
+            <h3>Message Format</h3>
+            <div class="grid-2">
+                <div class="info-card">
+                    <div class="card-title">nl2sql.requests (Gateway → NL2SQL)</div>
+                    <pre style="margin:0;font-size:0.75rem;">{
+  "correlation_id": "uuid-1234",
+  "query": "Tổng doanh thu theo tháng",
+  "connection_params": { "db_type": "postgresql" },
+  "repair_mode": false
+}</pre>
+                </div>
+                <div class="info-card">
+                    <div class="card-title">nl2sql.responses (NL2SQL → Gateway)</div>
+                    <pre style="margin:0;font-size:0.75rem;">{
+  "correlation_id": "uuid-1234",
+  "success": true,
+  "sql_query": "SELECT ...",
+  "explanation": "..."
+}</pre>
+                </div>
+                <div class="info-card">
+                    <div class="card-title">query.requests (Gateway → Query)</div>
+                    <pre style="margin:0;font-size:0.75rem;">{
+  "correlation_id": "uuid-1234",
+  "sql_query": "SELECT ...",
+  "connection_params": { ... }
+}</pre>
+                </div>
+                <div class="info-card">
+                    <div class="card-title">query.responses (Query → Gateway)</div>
+                    <pre style="margin:0;font-size:0.75rem;">{
+  "correlation_id": "uuid-1234",
+  "success": true,
+  "columns": ["month", "revenue"],
+  "rows": [...],
+  "row_count": 12
+}</pre>
+                </div>
+            </div>
+        </div>
+
+        <h2 id="checklist">6. Progress Report: Checklist Triển Khai</h2>
+        <p><strong>Ngày cập nhật:</strong> 19/05/2026 &nbsp;|&nbsp; <strong>Trạng thái tổng thể:</strong> Đang triển khai</p>
+
+        <h3>Cloud DB Connection</h3>
+        <ul class="checklist">
+            <li><div class="checkbox"></div>Implement BaseAdapter interface đồng nhất</li>
+            <li><div class="checkbox"></div>Test 6 adapters (PG, MySQL, MongoDB, SQLite, DuckDB, Redis)</li>
+            <li><div class="checkbox"></div>Encrypt password (AES-256) trước khi lưu DB</li>
+            <li><div class="checkbox"></div>Add user_id scope cho active connection lookup</li>
+            <li><div class="checkbox"></div>Implement connection pooling (asyncpg / aiomysql)</li>
+            <li><div class="checkbox"></div>UI: ConnectionSidebar hiển thị đúng active connection</li>
+            <li><div class="checkbox"></div>Refresh schema cache sau khi import thành công</li>
+            <li><div class="checkbox"></div>Consolidate dual connection systems</li>
+        </ul>
+
+        <h3>Import Local Data</h3>
+        <ul class="checklist">
+            <li><div class="checkbox"></div>File size validation (max 100MB → HTTP 413)</li>
+            <li><div class="checkbox"></div>File type whitelist (.csv, .xlsx, .json, .parquet, .sql)</li>
+            <li><div class="checkbox"></div>Test pandas parsing cho tất cả file types</li>
+            <li><div class="checkbox"></div>Upload Parquet lên Supabase Storage thành công</li>
+            <li><div class="checkbox"></div>DuckDB execute query trên Parquet</li>
+            <li><div class="checkbox"></div>Table scope check (không query bảng ngoài scope)</li>
+            <li><div class="checkbox"></div>Implement Parquet cleanup job (TTL 30 ngày)</li>
+            <li><div class="checkbox"></div>SQL injection prevention qua table name whitelist</li>
+        </ul>
+
+        <h3>NL2SQL Pipeline</h3>
+        <ul class="checklist">
+            <li><div class="checkbox"></div>5 agents hoạt động (Gatekeeper, Architect, Generator, Validator, Repair)</li>
+            <li><div class="checkbox"></div>LLM fallback chain (Gemini → OpenAI → OpenRouter)</li>
+            <li><div class="checkbox"></div>Self-repair loop (tối đa 3 lần)</li>
+            <li><div class="checkbox"></div>Schema cache TTL 30s + manual refresh</li>
+            <li><div class="checkbox"></div>Rate limiting per LLM provider</li>
+        </ul>
+
+        <h3>Infrastructure</h3>
+        <ul class="checklist">
+            <li><div class="checkbox"></div>Kafka topics auto-create khi start</li>
+            <li><div class="checkbox"></div>Correlation ID không bị leak/collision</li>
+            <li><div class="checkbox"></div>Health check endpoints tất cả services</li>
+            <li><div class="checkbox"></div>Logging tập trung (structured JSON logs)</li>
+            <li><div class="checkbox"></div>Docker Compose startup order đúng</li>
+            <li><div class="checkbox"></div>Hot reload cho development (Windows polling)</li>
+        </ul>
+
+        <footer>
+            <p>Agent SQL — Implementation Plan — 2026-05-19</p>
+        </footer>
+    </div>
+</body>
+</html>

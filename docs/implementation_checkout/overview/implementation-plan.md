@@ -1,10 +1,8 @@
 # Implementation Plan — Agent SQL
 
-> Kế hoạch triển khai chi tiết cho 2 chức năng cốt lõi: **Cloud DB Connection** và **Import Local Data** trong hệ thống Agent SQL.
+## 1. Overview (Tổng quan)
 
----
-
-## Tổng Quan Hệ Thống
+Kế hoạch triển khai chi tiết cho 2 chức năng cốt lõi: **Cloud DB Connection** và **Import Local Data** trong hệ thống Agent SQL.
 
 Agent SQL là hệ thống NL2SQL đa agent với kiến trúc microservices gồm 4 services chính:
 
@@ -24,15 +22,15 @@ Agent SQL là hệ thống NL2SQL đa agent với kiến trúc microservices g�
 
 ---
 
-## Phần 1: Cloud DB Connection
+## 2. Các bước triển khai chi tiết
 
-### 1.1 Mô Tả Chức Năng
+### Bước 1: Cloud DB Connection
 
-Cloud DB Connection cho phép user kết nối đến database từ xa và sử dụng nó như nguồn dữ liệu để đặt câu hỏi NL2SQL. Data không được copy — mọi query đều được thực thi trực tiếp trên database nguồn.
+**Mục tiêu:** Cho phép user kết nối đến database từ xa và sử dụng nó như nguồn dữ liệu để đặt câu hỏi NL2SQL. Data không được copy — mọi query đều được thực thi trực tiếp trên database nguồn.
 
-### 1.2 Các Thành Phần Cần Triển Khai
+#### 1.1 Các Thành Phần Cần Triển Khai
 
-#### A. Import Service — Connection Adapters
+**A. Import Service — Connection Adapters**
 
 **File:** `services/import-service/adapters/`
 
@@ -56,7 +54,7 @@ class BaseAdapter:
 | `duckdb_adapter.py` | duckdb | Đã có |
 | `redis_adapter.py` | redis-py | Đã có |
 
-#### B. Import Service — Connection Service
+**B. Import Service — Connection Service**
 
 **File:** `services/import-service/services/connection_service.py`
 
@@ -100,7 +98,7 @@ CREATE TABLE public.import_registry (
 );
 ```
 
-#### C. Import Service — Import Router
+**C. Import Service — Import Router**
 
 **File:** `services/import-service/routers/import_router.py`
 
@@ -113,7 +111,7 @@ POST /import/upload-file        # Upload file (multipart)
 POST /import/execute-file       # Import file đã upload
 ```
 
-#### D. Query Service — External Executor
+**D. Query Service — External Executor**
 
 **File:** `services/query-service/core/external_executor.py`
 
@@ -141,7 +139,7 @@ elif db_type == "sqlite":
     conn = sqlite3.connect(...)
 ```
 
-#### E. NL2SQL Service — Schema Fetching
+**E. NL2SQL Service — Schema Fetching**
 
 **File:** `services/nl2sql-service/core/schema_cache.py`
 
@@ -154,7 +152,7 @@ class SchemaCache:
     async def refresh(connection_id: str) -> None
 ```
 
-#### F. API Gateway — Proxy Routes
+**F. API Gateway — Proxy Routes**
 
 **File:** `services/api-gateway/routers/gateway_router.py`
 
@@ -165,7 +163,7 @@ async def proxy_import(path: str, request: Request):
     return await forward_to_import_service(path, request)
 ```
 
-### 1.3 Flow Diagram
+#### 1.2 Flow Diagram
 
 ```
 User → DataImport UI
@@ -185,7 +183,7 @@ User → DataImport UI
           → Trả kết quả
 ```
 
-### 1.4 Kiểm Thử
+#### 1.3 Kiểm Thử
 
 | Test Case | Mô tả | Expected |
 |-----------|-------|---------|
@@ -197,7 +195,7 @@ User → DataImport UI
 | TC-CDB-06 | Delete connection | Connection bị xóa, không query được |
 | TC-CDB-07 | Activate connection khác | Connection cũ deactivate |
 
-### 1.5 Known Issues & TODO
+#### 1.4 Known Issues & TODO
 
 | Issue | Mức độ | TODO |
 |-------|--------|------|
@@ -208,15 +206,13 @@ User → DataImport UI
 
 ---
 
-## Phần 2: Import Local Data
+### Bước 2: Import Local Data
 
-### 2.1 Mô Tả Chức Năng
+**Mục tiêu:** Cho phép user upload file dữ liệu (CSV, Excel, JSON, Parquet, SQL dump). File được parse bằng pandas, chuyển đổi sang Parquet, lưu lên Supabase Storage. Khi query, DuckDB load Parquet từ Storage và thực thi SQL.
 
-Import Local Data cho phép user upload file dữ liệu (CSV, Excel, JSON, Parquet, SQL dump). File được parse bằng pandas, chuyển đổi sang Parquet, lưu lên Supabase Storage. Khi query, DuckDB load Parquet từ Storage và thực thi SQL.
+#### 2.1 Các Thành Phần Cần Triển Khai
 
-### 2.2 Các Thành Phần Cần Triển Khai
-
-#### A. Import Service — File Adapter
+**A. Import Service — File Adapter**
 
 **File:** `services/import-service/adapters/file_adapter.py`
 
@@ -244,7 +240,7 @@ DTYPE_MAP = {
 }
 ```
 
-#### B. Import Service — Import Router (File Endpoints)
+**B. Import Service — Import Router (File Endpoints)**
 
 **File:** `services/import-service/routers/import_router.py`
 
@@ -264,7 +260,7 @@ storage_path = f"imports/{user_id}/{file_id}/{table_name}.parquet"
 supabase.storage.from_("imports").upload(storage_path, parquet_bytes)
 ```
 
-#### C. Query Service — Storage Executor
+**C. Query Service — Storage Executor**
 
 **File:** `services/query-service/core/storage_executor.py`
 
@@ -294,7 +290,7 @@ con.execute(f"""
 result = con.execute(sql).fetchdf()
 ```
 
-#### D. Query Service — Security Layer
+**D. Query Service — Security Layer**
 
 **File:** `services/query-service/core/security.py`
 
@@ -318,7 +314,7 @@ def check_table_scope(sql: str, allowed_tables: list[str]) -> tuple[bool, str]:
     # Kiểm tra SQL chỉ dùng bảng trong allowed_tables
 ```
 
-#### E. NL2SQL Service — Schema từ Parquet
+**E. NL2SQL Service — Schema từ Parquet**
 
 **File:** `services/nl2sql-service/core/schema_cache.py`
 
@@ -330,7 +326,7 @@ else:
     schema = await query_information_schema(connection_params)
 ```
 
-### 2.3 Flow Diagram
+#### 2.2 Flow Diagram
 
 ```
 User → DataImport UI → Upload File
@@ -366,7 +362,7 @@ User → DataImport UI → Upload File
           → Kafka → API Gateway → Frontend
 ```
 
-### 2.4 Kiểm Thử
+#### 2.3 Kiểm Thử
 
 | Test Case | Mô tả | Expected |
 |-----------|-------|---------|
@@ -379,7 +375,7 @@ User → DataImport UI → Upload File
 | TC-FILE-07 | Query bảng không có trong file | Bị từ chối (scope check) |
 | TC-FILE-08 | SQL có UPDATE trên file data | Bị từ chối (security) |
 
-### 2.5 Known Issues & TODO
+#### 2.4 Known Issues & TODO
 
 | Issue | Mức độ | TODO |
 |-------|--------|------|
@@ -390,9 +386,11 @@ User → DataImport UI → Upload File
 
 ---
 
-## Phần 3: Multi-Agent NL2SQL Pipeline
+### Bước 3: Multi-Agent NL2SQL Pipeline
 
-### 3.1 Luồng 5 Agents
+**Mục tiêu:** Xây dựng pipeline 5 agents để chuyển đổi ngôn ngữ tự nhiên thành SQL chính xác với khả năng tự sửa lỗi.
+
+#### 3.1 Luồng 5 Agents
 
 ```
 Input: { query: "Tổng doanh thu theo tháng", connection_params }
@@ -424,7 +422,7 @@ Input: { query: "Tổng doanh thu theo tháng", connection_params }
 Output: { sql_query, explanation, intermediate_steps, selected_tables }
 ```
 
-### 3.2 LLM Providers
+#### 3.2 LLM Providers
 
 | Provider | Model | Ưu tiên |
 |----------|-------|---------|
@@ -434,7 +432,7 @@ Output: { sql_query, explanation, intermediate_steps, selected_tables }
 
 **Coordinator:** Thử từng provider theo thứ tự, với cooldown nếu provider bị rate-limit.
 
-### 3.3 Self-Repair Loop
+#### 3.3 Self-Repair Loop
 
 ```
 Query thất bại
@@ -447,9 +445,11 @@ Query thất bại
 
 ---
 
-## Phần 4: Kafka Communication
+### Bước 4: Kafka Communication
 
-### 4.1 Topics & Message Format
+**Mục tiêu:** Thiết lập message broker để các services giao tiếp bất đồng bộ qua Kafka.
+
+#### 4.1 Topics & Message Format
 
 **nl2sql.requests:**
 ```json
@@ -506,7 +506,7 @@ Query thất bại
 }
 ```
 
-### 4.2 Correlation ID Pattern
+#### 4.2 Correlation ID Pattern
 
 ```python
 # API Gateway gửi request:
@@ -533,9 +533,11 @@ async for msg in consumer:
 
 ---
 
-## Phần 5: Deployment
+### Bước 5: Deployment
 
-### 5.1 Docker Compose Services
+**Mục tiêu:** Đóng gói toàn bộ hệ thống thành Docker Compose để deploy đồng nhất.
+
+#### 5.1 Docker Compose Services
 
 ```yaml
 services:
@@ -548,7 +550,7 @@ services:
   zookeeper:      # ZooKeeper   :2181
 ```
 
-### 5.2 Environment Variables Cần Thiết
+#### 5.2 Environment Variables Cần Thiết
 
 ```env
 # Supabase
@@ -570,7 +572,7 @@ QUERY_SERVICE_URL=http://query-service:8001
 NL2SQL_SERVICE_URL=http://nl2sql-service:8002
 ```
 
-### 5.3 Thứ Tự Khởi Động
+#### 5.3 Thứ Tự Khởi Động
 
 1. Zookeeper → Kafka (chờ ready)
 2. Supabase (external, đã có)
@@ -582,9 +584,11 @@ NL2SQL_SERVICE_URL=http://nl2sql-service:8002
 
 ---
 
-## Phần 6: Checklist Triển Khai
+### Bước 6: Checklist Triển Khai
 
-### Cloud DB Connection
+**Mục tiêu:** Xác minh toàn bộ các hạng mục đã được triển khai trước khi release.
+
+#### Cloud DB Connection
 
 - [ ] Implement BaseAdapter interface đồng nhất
 - [ ] Test tất cả 6 adapters (PostgreSQL, MySQL, MongoDB, SQLite, DuckDB, Redis)
@@ -594,7 +598,7 @@ NL2SQL_SERVICE_URL=http://nl2sql-service:8002
 - [ ] UI: ConnectionSidebar hiển thị đúng active connection
 - [ ] Refresh schema cache sau khi import thành công
 
-### Import Local Data
+#### Import Local Data
 
 - [ ] Implement file size validation (max 100MB)
 - [ ] Implement file type whitelist (.csv, .xlsx, .json, .parquet, .sql)
@@ -604,14 +608,14 @@ NL2SQL_SERVICE_URL=http://nl2sql-service:8002
 - [ ] Table scope check (không query bảng ngoài scope)
 - [ ] Implement Parquet cleanup job (TTL 30 ngày)
 
-### NL2SQL Pipeline
+#### NL2SQL Pipeline
 
 - [ ] Tất cả 5 agents hoạt động (Gatekeeper, Architect, Generator, Validator, Repair)
 - [ ] LLM fallback chain hoạt động (Gemini → OpenAI → OpenRouter)
 - [ ] Self-repair loop hoạt động (tối đa 3 lần)
 - [ ] Schema cache với TTL 30s
 
-### Infrastructure
+#### Infrastructure
 
 - [ ] Kafka topics được tạo tự động khi start
 - [ ] Correlation ID pattern không bị leak/collision
@@ -620,4 +624,42 @@ NL2SQL_SERVICE_URL=http://nl2sql-service:8002
 
 ---
 
-*Agent SQL — Implementation Plan — 2026-05-19*
+# Progress Report: Implementation Plan — Agent SQL
+
+**Ngày cập nhật:** 20/05/2026
+**Trạng thái tổng thể:** Đang triển khai
+
+## 📈 Tiến trình tổng quan (Progress Overview)
+- **Tổng số bước:** 6
+- **Đã hoàn thành:** 4
+- **Tiến độ (Completion):** 67%
+
+---
+
+## 📊 Chỉ số đánh giá (Evaluation Criteria)
+| Chỉ số | Mục tiêu | Kết quả hiện tại | Đạt yêu cầu? |
+| :--- | :--- | :--- | :--- |
+| **Cloud DB Connection** | Tất cả 6 adapters hoạt động | 6/6 adapters có | ✅ |
+| **File Import** | CSV/Excel/JSON/Parquet | Đã implement | ✅ |
+| **NL2SQL Pipeline** | 5 agents hoạt động | 5/5 agents | ✅ |
+| **Kafka Communication** | Correlation ID pattern | Đã implement | ✅ |
+| **Password Encryption** | AES-256 trước khi lưu | Chưa thực hiện | ❌ |
+| **File Size Limit** | Max 100MB | Chưa có | ❌ |
+
+---
+
+## ✅ Đã hoàn thành (Done)
+- Cloud DB Connection — tất cả adapters (PostgreSQL, MySQL, MongoDB, SQLite, DuckDB, Redis)
+- Import Local Data — FileAdapter, storage executor, DuckDB integration
+- Multi-Agent NL2SQL Pipeline — 5 agents + LLM fallback chain
+- Kafka Communication — topics, correlation ID pattern, timeout handling
+- Docker Compose deployment
+
+## ❌ Blockers
+- Password lưu plain-text trong `saved_connections` — cần encrypt trước Production
+- File size limit chưa được enforce
+
+## 🔜 Bước tiếp theo (Next Steps)
+- Implement AES-256 encryption cho password field
+- Thêm file size validation (max 100MB)
+- Hoàn thiện Checklist Triển Khai (Bước 6)

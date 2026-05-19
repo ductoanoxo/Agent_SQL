@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Implementation Plan & Progress Report: Chiến Lược QA Automation</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #6366f1;
+            --primary-dark: #4f46e5;
+            --bg: #f5f3ff;
+            --card-bg: #ffffff;
+            --text-main: #1e1b4b;
+            --text-muted: #475569;
+            --danger: #ef4444;
+            --success: #10b981;
+            --accent: #f8fafc;
+            --warning: #f59e0b;
+        }
+        body { font-family: 'Inter', sans-serif; background-color: var(--bg); color: var(--text-main); line-height: 1.6; margin: 0; padding: 0; }
+        .container { max-width: 900px; margin: 40px auto; padding: 40px; background: var(--card-bg); border-radius: 16px; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1); }
+        header { border-bottom: 2px solid #eef2ff; margin-bottom: 30px; padding-bottom: 20px; }
+        h1 { font-size: 2.5rem; font-weight: 700; color: var(--primary); margin: 0 0 10px 0; }
+        .meta { display: flex; gap: 20px; font-size: 0.9rem; color: var(--text-muted); }
+        .badge { padding: 4px 12px; border-radius: 9999px; font-weight: 600; text-transform: uppercase; font-size: 0.75rem; }
+        .badge-purple { background: #e0e7ff; color: var(--primary); }
+        .badge-warning { background: #fef3c7; color: var(--warning); }
+        .badge-success { background: #d1fae5; color: var(--success); }
+        .badge-danger { background: #fee2e2; color: var(--danger); }
+        h2 { font-size: 1.5rem; margin-top: 40px; border-left: 4px solid var(--primary); padding-left: 15px; color: var(--text-main); }
+        h3 { font-size: 1.1rem; font-weight: 600; color: var(--primary-dark); margin-top: 20px; }
+        .step { margin-bottom: 30px; padding: 24px; background: #fafafa; border-radius: 12px; border: 1px solid #e2e8f0; }
+        .prompt-box { background: #0f172a; color: #f1f5f9; padding: 20px; border-radius: 8px; font-family: 'Courier New', Courier, monospace; position: relative; margin-top: 15px; border-left: 4px solid var(--primary); font-size: 0.9rem; line-height: 1.6; }
+        .prompt-box::before { content: "PROMPT GỬI AI AGENT"; position: absolute; top: -10px; right: 15px; background: var(--primary); color: white; padding: 2px 10px; font-size: 0.7rem; border-radius: 4px; font-family: 'Inter', sans-serif; font-weight: 700; }
+        table { width: 100%; border-collapse: collapse; margin: 20px 0; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+        th { background: var(--primary); color: white; padding: 12px; text-align: left; }
+        td { padding: 12px; border-bottom: 1px solid #eee; }
+        tr:last-child td { border-bottom: none; }
+        .checklist { list-style: none; padding: 0; }
+        .checklist li { display: flex; align-items: center; gap: 12px; padding: 10px; background: #fff; border: 1px solid #f1f5f9; margin-bottom: 8px; border-radius: 8px; }
+        .checkbox { width: 18px; height: 18px; border: 2px solid var(--primary); border-radius: 4px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: bold; color: var(--primary); }
+        .checkbox.checked { background: #e0e7ff; }
+        .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+        .info-card { background: #f0f4ff; padding: 16px; border-radius: 10px; border-left: 4px solid var(--primary); }
+        .info-card.success { background: #f0fdf4; border-left-color: var(--success); }
+        .info-card strong { color: var(--primary); display: block; margin-bottom: 6px; }
+        .info-card.success strong { color: var(--success); }
+        .info-card ul { font-size: 0.88rem; margin: 0; padding-left: 18px; color: var(--text-muted); }
+        .output-tag { display: inline-block; background: #d1fae5; color: var(--success); padding: 3px 10px; border-radius: 6px; font-family: monospace; font-size: 0.82rem; margin-top: 8px; }
+        .principle-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+        .principle-card { background: #fff5f5; border: 1px solid #fecaca; border-radius: 10px; padding: 16px; }
+        .principle-card h4 { color: var(--danger); margin: 0 0 8px 0; font-size: 0.95rem; }
+        .principle-card p { font-size: 0.85rem; color: var(--text-muted); margin: 0; }
+        .status-pill { padding: 3px 10px; border-radius: 9999px; font-size: 0.75rem; font-weight: 600; }
+        .status-todo { background: #f1f5f9; color: #64748b; }
+        .status-progress { background: #fef3c7; color: var(--warning); }
+        .status-done { background: #d1fae5; color: var(--success); }
+        footer { text-align: center; margin-top: 60px; color: var(--text-muted); font-size: 0.85rem; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Implementation Plan: Chiến Lược QA Automation</h1>
+            <p style="color: var(--text-muted);">Quy trình vận hành Agentic Testing &amp; Quality Assurance cho dự án Agent SQL dựa trên PRD Section 5.3</p>
+            <div class="meta" style="margin-top: 10px;">
+                <span class="badge badge-purple">QA EXPERT BLUEPRINT</span>
+                <span class="badge badge-warning">Đang triển khai</span>
+            </div>
+        </header>
+
+        <h2>1. Overview (Tổng quan)</h2>
+        <p>Module QA Automation thiết lập "Hàng rào chất lượng" (Quality Gate) cho toàn bộ dự án Agent_SQL, vận hành theo mô hình <strong>QA Expert Agent</strong>. Mục tiêu là đảm bảo mọi dòng code trước khi lên Production đều vượt qua các bài kiểm tra khắc nghiệt nhất, đạt coverage &gt; 90% và Integration pass rate 100%.</p>
+        <div class="info-grid">
+            <div class="info-card">
+                <strong>Phạm vi kiểm thử</strong>
+                <ul>
+                    <li>API Integration (Full Coverage)</li>
+                    <li>Performance &amp; Load Stress</li>
+                    <li>Data-Driven Testing</li>
+                    <li>Security Injection Patterns</li>
+                </ul>
+            </div>
+            <div class="info-card success">
+                <strong>Cam kết chất lượng</strong>
+                <ul>
+                    <li>Pass rate: 100% (Integration)</li>
+                    <li>Báo cáo tự động minh bạch</li>
+                    <li>Không bỏ qua Edge cases</li>
+                    <li>Coverage &gt; 90% toàn bộ codebase</li>
+                </ul>
+            </div>
+        </div>
+
+        <h2>2. Các bước triển khai chi tiết</h2>
+
+        <div class="step">
+            <h3>Bước 1: Sinh Skill — Tạo các Meta-Prompts khởi thủy</h3>
+            <p><strong>Mục tiêu:</strong> Dùng các "Seed Prompts" để yêu cầu AI tự xây dựng các file <code>SKILL.md</code> chuyên biệt trong hệ thống.</p>
+            <ul>
+                <li><strong>Tác vụ 1:</strong> Sinh Skill <code>test-case-generation</code> — đọc code router, PRD và xuất file <code>test_cases.json</code>.</li>
+                <li><strong>Tác vụ 2:</strong> Sinh Skill <code>api-integration</code> — Pytest + Httpx với dependency_overrides để mock DB.</li>
+                <li><strong>Tác vụ 3:</strong> Sinh Skill <code>k6-performance</code> — load testing với <code>--summary-export</code> JSON.</li>
+                <li><strong>Tác vụ 4:</strong> Sinh Skill <code>test-reporting</code> — tổng hợp báo cáo từ Pytest + K6 output.</li>
+            </ul>
+            <div class="prompt-box">
+"Hãy tạo cho tui một Skill (file .md) chuyên về sinh test case tự động. Nó phải có khả năng đọc code router, PRD và xuất ra file test_cases.json theo cấu hình chuẩn để các Agent khác có thể đọc được."
+            </div>
+        </div>
+
+        <div class="step">
+            <h3>Bước 2: Phân Tích &amp; Sinh Test Case tự động</h3>
+            <p><strong>Mục tiêu:</strong> Sử dụng AI quét mã nguồn để tự động nhận diện các tham số đầu vào và sinh ra tập dữ liệu kiểm thử tối ưu.</p>
+            <ul>
+                <li><strong>Tác vụ 1:</strong> Đọc tài liệu API và Router, dùng skill <code>test-case-generation</code> để sinh tập dữ liệu kiểm thử JSON.</li>
+                <li><strong>Tác vụ 2:</strong> Bao gồm các trường hợp lỗi (4xx, 5xx) và kiểm thử bảo mật injection.</li>
+            </ul>
+            <div class="prompt-box">
+"Hãy đọc tài liệu API và mã nguồn Router, sau đó dùng skill test-case-generation để sinh ra tập dữ liệu kiểm thử (JSON) bao gồm cả các trường hợp lỗi (4xx, 5xx) và bảo mật injection."
+            </div>
+            <div class="output-tag">📄 .agents/agents/test-case-generation/output/test_cases.json</div>
+        </div>
+
+        <div class="step">
+            <h3>Bước 3: Thực Thi API Integration Test</h3>
+            <p><strong>Mục tiêu:</strong> Xây dựng bộ kiểm thử tích hợp cho toàn bộ Endpoints của microservices, đảm bảo không gọi DB thật.</p>
+            <ul>
+                <li><strong>Tác vụ 1:</strong> Sử dụng skill <code>api-integration</code> để chạy API Integration Test bằng Pytest + Httpx.</li>
+                <li><strong>Tác vụ 2:</strong> Dùng <code>dependency_overrides</code> để mock Database — tuyệt đối không kết nối DB Production.</li>
+                <li><strong>Tác vụ 3:</strong> Viết Unit tests chuyên sâu cho hàm <code>validate_sql</code> với 20+ patterns injection phổ biến.</li>
+            </ul>
+            <div class="prompt-box">
+"Dựa trên file test_cases.json vừa sinh, hãy thực thi API Integration Test bằng Pytest. Hãy nhớ dependency_overrides để mock Database và gọi LLM thông qua Mock để đảm bảo an toàn dữ liệu. Kết quả: bộ test Pytest đạt coverage > 80%."
+            </div>
+            <div class="output-tag">📄 .agents/agents/api-integration/output/api_test_results.md</div>
+        </div>
+
+        <div class="step">
+            <h3>Bước 4: Kiểm Thử Hiệu Năng (Load Test)</h3>
+            <p><strong>Mục tiêu:</strong> Đo lường sức chịu tải với 50+ người dùng đồng thời, đảm bảo P95 latency &lt; 500ms.</p>
+            <ul>
+                <li><strong>Tác vụ 1:</strong> Sử dụng skill <code>k6-performance</code> để chạy Load Test cho endpoint <code>/ask</code> trong 1 phút.</li>
+                <li><strong>Tác vụ 2:</strong> Kiểm tra P95 response time, dùng cờ <code>--summary-export</code> để lưu JSON.</li>
+            </ul>
+            <div class="prompt-box">
+"Hệ thống sắp có 50 người dùng đồng thời. Hãy viết script k6 để load test endpoint /ask trong 1 phút, kiểm tra xem P95 response có dưới 500ms không. Kết quả: file k6_summary.json."
+            </div>
+            <div class="output-tag">📄 .agents/agents/k6-performance/output/k6_summary.json</div>
+        </div>
+
+        <div class="step">
+            <h3>Bước 5: Tổng Hợp Báo Cáo Kiểm Thử (Test Reporting)</h3>
+            <p><strong>Mục tiêu:</strong> Xuất báo cáo chất lượng định kỳ giúp Admin theo dõi độ tin cậy của hệ thống.</p>
+            <ul>
+                <li><strong>Tác vụ 1:</strong> Sử dụng skill <code>test-reporting</code> để tổng hợp kết quả từ Pytest và k6.</li>
+                <li><strong>Tác vụ 2:</strong> Tích hợp vào quy trình CI/CD hoặc tạo script <code>run_all_tests.sh</code>.</li>
+            </ul>
+            <div class="prompt-box">
+"Hãy thu thập tất cả kết quả từ Pytest và K6. So sánh với tiêu chuẩn QA trong PRD Section 5.3 và xuất ra file test_report.md. Đảm bảo nêu rõ tỷ lệ Pass/Fail và các khuyến nghị về hiệu năng. Kết quả: File QA_REPORT_FINAL.md."
+            </div>
+            <div class="output-tag">📄 test_report.md (Final Artifact)</div>
+        </div>
+
+        <h2>3. Phương Pháp Prompt Engineering</h2>
+        <div class="step">
+            <p>Để hệ thống Agent vận hành trơn tru, áp dụng kỹ thuật <strong>Role-Based Multi-Agent Prompting</strong>:</p>
+            <ul>
+                <li><strong>1. Persona Prompting:</strong> "Bạn là QA Expert Agent, tuân thủ đúng quy trình 5 bước..."</li>
+                <li><strong>2. Context Injection:</strong> "Dựa trên PRD Section 5.3 và Skill Rule trong .agents/skills/..."</li>
+                <li><strong>3. Output Control:</strong> "Lưu kết quả vào đúng đường dẫn /output/ để Skill sau có thể đọc được."</li>
+            </ul>
+        </div>
+
+        <h2>4. Kế Hoạch Hành Động (Implementation Tasks)</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Hạng mục</th>
+                    <th>Công nghệ</th>
+                    <th>Trạng thái</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>API Integration Tests (All Endpoints)</td>
+                    <td>Pytest + Httpx</td>
+                    <td><span class="status-pill status-progress">Đang thực hiện</span></td>
+                </tr>
+                <tr>
+                    <td>Performance Tests (Load/Stress)</td>
+                    <td>k6 (JS)</td>
+                    <td><span class="status-pill status-todo">Chưa bắt đầu</span></td>
+                </tr>
+                <tr>
+                    <td>Automated Test Case Generation</td>
+                    <td>AI Agent</td>
+                    <td><span class="status-pill status-todo">Chưa bắt đầu</span></td>
+                </tr>
+                <tr>
+                    <td>Unit Tests cho <code>validate_sql</code></td>
+                    <td>Pytest (Static analysis)</td>
+                    <td><span class="status-pill status-progress">Đang thực hiện</span></td>
+                </tr>
+                <tr>
+                    <td>Unified Test Report Template</td>
+                    <td>Markdown / Jinja2</td>
+                    <td><span class="status-pill status-todo">Chưa bắt đầu</span></td>
+                </tr>
+            </tbody>
+        </table>
+
+        <h2>5. Nguyên Tắc Tối Thượng (Guiding Principles)</h2>
+        <div class="principle-grid">
+            <div class="principle-card">
+                <h4>🔒 An Toàn Dữ Liệu</h4>
+                <p>Tuyệt đối không gọi DB thật trong Integration Test. Sử dụng Fixtures và Mocking để bảo vệ tính toàn vẹn của dữ liệu Production.</p>
+            </div>
+            <div class="principle-card">
+                <h4>🔗 Tính Liên Kết</h4>
+                <p>Dữ liệu phải chảy xuyên suốt (Data Pipeline). Output của bước sinh Test Case là input duy nhất của bước chạy Test.</p>
+            </div>
+            <div class="principle-card">
+                <h4>🛑 Zero-Failure Policy</h4>
+                <p>Theo PRD 5.3: Bất kỳ một lỗi Integration nào cũng là blocker cho Deploy. Không có ngoại lệ cho code "vẫn chạy được".</p>
+            </div>
+        </div>
+
+        <h2>6. Progress Report: Chiến Lược QA Automation</h2>
+        <p><strong>Ngày cập nhật:</strong> 20/05/2026 &nbsp;|&nbsp; <strong>Trạng thái tổng thể:</strong> Đang triển khai</p>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Chỉ số</th>
+                    <th>Mục tiêu</th>
+                    <th>Kết quả hiện tại</th>
+                    <th>Đạt yêu cầu?</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><strong>API Coverage</strong></td>
+                    <td>&gt; 90%</td>
+                    <td>10%</td>
+                    <td>❌</td>
+                </tr>
+                <tr>
+                    <td><strong>P95 Latency</strong></td>
+                    <td>&lt; 500ms</td>
+                    <td>Chưa đo</td>
+                    <td>⏳</td>
+                </tr>
+                <tr>
+                    <td><strong>Security Test Pass</strong></td>
+                    <td>100%</td>
+                    <td>0%</td>
+                    <td>❌</td>
+                </tr>
+                <tr>
+                    <td><strong>Integration Pass Rate</strong></td>
+                    <td>100%</td>
+                    <td>0%</td>
+                    <td>❌</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <h3>Checklist tiến độ</h3>
+        <ul class="checklist">
+            <li><div class="checkbox"></div> Sinh Skill: test-case-generation</li>
+            <li><div class="checkbox"></div> Sinh Skill: api-integration</li>
+            <li><div class="checkbox"></div> Sinh Skill: k6-performance</li>
+            <li><div class="checkbox"></div> Sinh Skill: test-reporting</li>
+            <li><div class="checkbox"></div> Chạy bộ test Integration (tất cả endpoints)</li>
+            <li><div class="checkbox"></div> Chạy k6 Load Test (endpoint /ask)</li>
+            <li><div class="checkbox"></div> Xuất báo cáo QA_REPORT_FINAL.md</li>
+        </ul>
+
+        <footer>
+            <p>&copy; 2026 Agent SQL Project | QA Automation Strategy</p>
+        </footer>
+    </div>
+</body>
+</html>

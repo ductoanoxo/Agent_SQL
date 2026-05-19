@@ -6,6 +6,30 @@
       "sourceType": "github",
       "skillPath": "skills/supabase/SKILL.md",
       "computedHash": "45a3cdccc364a4bbd6cdf700fc069e9f24ebc0428098746cbfbf8b18a5e160d2"
+    },
+    "wren-dlt-connector": {
+      "source": "Canner/WrenAI",
+      "sourceType": "github",
+      "skillPath": "skills/wren-dlt-connector/SKILL.md",
+      "computedHash": "a159eef94cced3643484a88b0a36ebbd42919af8b73908a78db7521f9b7d61c1"
+    },
+    "wren-generate-mdl": {
+      "source": "Canner/WrenAI",
+      "sourceType": "github",
+      "skillPath": "skills/wren-generate-mdl/SKILL.md",
+      "computedHash": "b014216e6d1ae5ffa94bbad90993f74959bbaae62fdc2e4f941e03265fa969ff"
+    },
+    "wren-onboarding": {
+      "source": "Canner/WrenAI",
+      "sourceType": "github",
+      "skillPath": "skills/wren-onboarding/SKILL.md",
+      "computedHash": "45663bc53eea9b6b4a63b6d1d30bba3bc205aa7b23226acbe4d54130cbd9be70"
+    },
+    "wren-usage": {
+      "source": "Canner/WrenAI",
+      "sourceType": "github",
+      "skillPath": "skills/wren-usage/SKILL.md",
+      "computedHash": "dbf91b06ac2ea5c64ff8da5265e3cbe3ed84b63adbb6cc39f862d461e23fd715"
     }
   }
 }
