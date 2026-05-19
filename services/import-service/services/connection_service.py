@@ -421,13 +421,13 @@ class ConnectionService:
                         cur = db.execute("""
                             SELECT * FROM saved_connections
                             WHERE user_id = ? OR id IN (SELECT connection_id FROM connection_members WHERE email = ?)
-                            ORDER BY last_used_at DESC, created_at DESC LIMIT 1
+                            ORDER BY last_used_at DESC NULLS LAST, created_at DESC LIMIT 1
                         """, (user_id, email))
                     else:
                         cur = db.execute("""
                             SELECT * FROM saved_connections
                             WHERE user_id = ?
-                            ORDER BY last_used_at DESC, created_at DESC LIMIT 1
+                            ORDER BY last_used_at DESC NULLS LAST, created_at DESC LIMIT 1
                         """, (user_id,))
                     conn_row = cur.fetchone()
                     return self._parse_raw(dict(conn_row)) if conn_row else None
@@ -444,7 +444,7 @@ class ConnectionService:
             self.ensure_table()
             with _open_db() as db:
                 cur = db.execute(
-                    "SELECT * FROM saved_connections ORDER BY last_used_at DESC, created_at DESC LIMIT 1"
+                    "SELECT * FROM saved_connections ORDER BY last_used_at DESC NULLS LAST, created_at DESC LIMIT 1"
                 )
                 row = cur.fetchone()
             return self._parse_raw(dict(row)) if row else None
