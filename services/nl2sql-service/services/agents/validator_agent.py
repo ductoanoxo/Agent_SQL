@@ -3,7 +3,7 @@
 import json
 import logging
 from core.llm_client import BaseLLMClient
-from core.prompts import VALIDATOR_AGENT_PROMPT
+from core.prompts import VALIDATOR_AGENT_PROMPT, MONGO_VALIDATOR_AGENT_PROMPT
 from core.schema_cache import get_schema
 from domain.models import ValidatorOutput
 
@@ -18,11 +18,12 @@ class ValidatorAgent:
         self.prompt_template = VALIDATOR_AGENT_PROMPT
         self.schema = get_schema()
 
-    def run(self, user_query: str, sql_query: str, explanation: str, schema: str | None = None) -> ValidatorOutput:
+    def run(self, user_query: str, sql_query: str, explanation: str, schema: str | None = None, is_mongo: bool = False) -> ValidatorOutput:
         """Validate the generated SQL query."""
-        logger.info(f"[ValidatorAgent] Validating SQL: {sql_query[:100]}...")
+        logger.info(f"[ValidatorAgent] Validating query: {sql_query[:100]}... (is_mongo={is_mongo})")
 
-        prompt = VALIDATOR_AGENT_PROMPT.format(
+        prompt_template = MONGO_VALIDATOR_AGENT_PROMPT if is_mongo else VALIDATOR_AGENT_PROMPT
+        prompt = prompt_template.format(
             schema=schema or get_schema(),
             user_query=user_query,
             sql_query=sql_query,

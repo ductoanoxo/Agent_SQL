@@ -61,18 +61,18 @@ async def get_schema():
                 if t.strip()
             ]
             schema = await asyncio.to_thread(query_service.db.get_tables_schema, table_names)
-            return {"schema": schema}
-        elif db_type in {"postgresql", "mysql", "sqlite", "duckdb"}:
+            return {"schema": schema, "db_type": db_type}
+        elif db_type in {"postgresql", "mysql", "sqlite", "duckdb", "mongodb"}:
             # Semantic Engine: return MDL Manifest directly from DB record
             import json
             mdl_manifest = active.get("mdl_manifest")
             if mdl_manifest:
                 schema_json = json.dumps(mdl_manifest, indent=2) if isinstance(mdl_manifest, dict) else str(mdl_manifest)
-                return {"schema": schema_json}
+                return {"schema": schema_json, "db_type": db_type}
             else:
-                return {"schema": "No MDL Manifest found. Please reconnect data source."}
-        return {"schema": ""}
-    return {"schema": ""}
+                return {"schema": "No MDL Manifest found. Please reconnect data source.", "db_type": db_type}
+        return {"schema": "", "db_type": db_type}
+    return {"schema": "", "db_type": ""}
 
 
 @router.get("/health", response_model=HealthResponse)

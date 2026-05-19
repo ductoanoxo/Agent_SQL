@@ -519,74 +519,41 @@ Generate a corrected, valid SQL query that resolves the error and satisfies the 
 
 
 # ============================================================
-# PHASE 1: SUGGEST QUESTIONS PROMPT
+# MONGO AGENT 4: MQL REPAIR AGENT
 # ============================================================
-SUGGEST_QUESTIONS_PROMPT = """You are an expert Data Analyst. Based on the following database schema,
-generate exactly 4 practical, natural-language questions that would reveal the most valuable
-business insights to a non-technical user.
+MONGO_REPAIR_AGENT_PROMPT = """You are the **MongoDB Repair Agent** in a multi-agent NL2SQL pipeline.
 
-## Database Schema
+Your role is to repair a MongoDB aggregation pipeline JSON query that failed to execute with a runtime error.
+Analyze the original user query, the failing JSON query, and the exact database runtime error. Use your understanding of the schema manifest to fix it.
+
 {schema}
 
-## Database Type: {db_type}
+---
 
-Return EXACTLY this JSON format (no markdown, no code fences):
-{{
-    "questions": [
-        "<question 1>",
-        "<question 2>",
-        "<question 3>",
-        "<question 4>"
-    ]
-}}
-
-Rules:
-1. Questions MUST be written in Vietnamese.
-2. Each question should be specific to the actual tables and columns provided.
-3. Cover different areas: at least 1 aggregation (count/sum/average), 1 time-based, 1 ranking (top N), 1 filter.
-4. Keep each question short (under 12 words) and conversational — like a user would naturally ask.
-5. Do NOT include SQL, column names, or table names directly in the questions.
-6. If no date column exists, replace the time-based question with a different useful insight.
-"""
-
-
-# ============================================================
-# PHASE 4: SQL OPTIMIZER PROMPT
-# ============================================================
-SQL_OPTIMIZER_PROMPT = """You are a senior Database Administrator (DBA) and performance tuning expert.
-Analyze the following SQL query and its execution plan to identify bottlenecks and suggest optimizations.
-
-## Original User Question
+## User Original Query
 "{user_query}"
 
-## SQL Query Being Analyzed
-```sql
-{sql_query}
+## Failed MQL JSON Query
+```json
+{failed_sql}
 ```
 
-## Execution Plan (EXPLAIN ANALYZE output)
-{execution_plan}
+## Database Runtime Error
+"{error_message}"
 
-## Database Schema (relevant tables)
-{schema}
+---
 
-Return EXACTLY this JSON format (no markdown, no code fences):
+## Instructions
+Generate a corrected, valid MongoDB JSON query containing "collection" and "pipeline" keys. Respond in EXACTLY this JSON format (no markdown, no code fences):
+
 {{
-    "diagnosis": "<1-2 concise sentences explaining WHY this query might be slow or inefficient>",
-    "optimized_sql": "<a fully rewritten, optimized SELECT query — or empty string '' if no rewrite needed>",
-    "index_suggestions": [
-        "<CREATE INDEX statement 1 — complete, runnable SQL>",
-        "<CREATE INDEX statement 2 if needed>"
-    ],
-    "explanation": "<Vietnamese explanation: what you found and what was improved>"
+    "sql_query": "<the repaired MongoDB query as a valid JSON string (containing 'collection' and 'pipeline' fields)>",
+    "explanation": "<clear, non-technical explanation of what was repaired in Vietnamese>"
 }}
 
-Rules:
-1. diagnosis: Be specific. Reference actual issues like "Sequential Scan on table X", "Nested Loop with high estimated cost", "Missing index on column Y used in WHERE".
-2. optimized_sql: Only provide if you can meaningfully improve it. Use CTEs, avoid SELECT *, add LIMIT if missing. Must be a complete SELECT query.
-3. index_suggestions: Provide real CREATE INDEX statements. For example: CREATE INDEX CONCURRENTLY idx_orders_user_id ON orders(user_id); — Empty array [] if no indexes needed.
-4. explanation: MUST be in Vietnamese. Be friendly and specific about what was changed and why.
-5. If the execution_plan is empty or unavailable, analyze the SQL query structure alone and still provide useful suggestions.
+## Rules
+1. Ensure the output is strictly valid JSON format.
+2. Fix MongoDB issues such as typos in collection/field names, incorrect use of brackets, invalid operator names, or missing aggregation stages.
+3. The explanation MUST BE IN VIETNAMESE and explain what you repaired.
 """
-
 

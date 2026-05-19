@@ -138,5 +138,110 @@ class MongoDBAdapter(BaseAdapter):
         rows = [{k: doc.get(k) for k in all_keys} for doc in flat_docs]
         return {"columns": all_keys, "rows": rows}
 
+    def generate_mdl(self) -> Dict[str, Any]:
+        """Generate a WrenAI MDL Manifest from MongoDB collections."""
+        models = []
+        
+        if self._database:
+            db_names = [self._database]
+        else:
+            try:
+                db_names = [d for d in self._client.list_database_names() if d not in _SYSTEM_DBS]
+            except Exception:
+                db_names = ["test"]
+                
+        for db_name in db_names:
+            db = self._client[db_name]
+            try:
+                collections = sorted([c for c in db.list_collection_names() if not c.startswith("system.")])
+            except Exception:
+                continue
+                
+            for coll_name in collections:
+                try:
+                    samples = list(db[coll_name].find().limit(50))
+                except Exception:
+                    samples = []
+                sample = samples[0] if samples else None
+                columns = []
+                
+                if sample:
+                    # Collect all unique values per flattened key from the 50 samples
+                    flat_samples = [_flatten_doc(s) for s in samples]
+                    # Find all keys
+                    all_keys = []
+                    seen_keys = set()
+                    for fs in flat_samples:
+                        for key in fs.keys():
+                            if key not in seen_keys:
+                                all_keys.append(key)
+                                seen_keys.add(key)
+                                
+                    for k in all_keys:
+                        # Find the type of the first non-None value and distinct values
+                        first_val = None
+                        unique_vals = set()
+                        for fs in flat_samples:
+                            val = fs.get(k)
+                            if val is not None:
+                                if first_val is None:
+                                    first_val = val
+                                # Exclude very long strings from unique_vals to save memory
+                                if not isinstance(val, str) or len(val) < 50:
+                                    unique_vals.add(val)
+                                
+                        if first_val is None:
+                            col_type = "STR"
+                        else:
+                            col_type = type(first_val).__name__.upper()
+                            
+                        # Generate description/comment with sample values
+                        comment = ""
+                        if unique_vals:
+                            if col_type == "STR" and len(unique_vals) <= 6:
+                                comment = f"Sample values: {', '.join(sorted(map(str, unique_vals)))}"
+                            else:
+                                val_str = str(first_val)
+                                if len(val_str) > 100:
+                                    val_str = val_str[:97] + "..."
+                                comment = f"Sample value: {val_str}"
+                                
+                        col_def = {
+                            "name": k,
+                            "type": col_type,
+                            "is_calculated": False
+                        }
+                        if comment:
+                            col_def["comment"] = comment
+                        columns.append(col_def)
+                else:
+                    # Dự phòng cho collection trống
+                    columns.append({
+                        "name": "_id",
+                        "type": "OBJECTID",
+                        "is_calculated": False
+                    })
+                    
+                model_name = f"{db_name}.{coll_name}" if not self._database else coll_name
+                
+                models.append({
+                    "name": model_name,
+                    "table_reference": {
+                        "catalog": "mongodb",
+                        "schema": db_name,
+                        "table": coll_name
+                    },
+                    "columns": columns,
+                    "primary_key": "_id"
+                })
+                
+        return {
+            "catalog": "mongodb",
+            "schema": self._database or "test",
+            "data_source": "MONGODB",
+            "models": models,
+            "relationships": [] # MongoDB không có khóa ngoại chuẩn
+        }
+
     def close(self):
         self._client.close()

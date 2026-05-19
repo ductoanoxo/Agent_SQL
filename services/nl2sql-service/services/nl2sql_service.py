@@ -3,13 +3,8 @@
 import json
 import logging
 from core.llm_client import create_llm_client, BaseLLMClient
-from core.prompts import (
-    SQL_EXPLAIN_PROMPT,
-    DATABASE_SCHEMA,
-    MONGO_VALIDATOR_AGENT_PROMPT,
-    INSIGHT_PROMPT,
-)
-from core.schema_cache import get_schema
+from core.prompts import SQL_EXPLAIN_PROMPT, DATABASE_SCHEMA, MONGO_VALIDATOR_AGENT_PROMPT
+from core.schema_cache import get_schema, get_db_type
 from core.config import get_settings
 from services.agents.architect_agent import ArchitectAgent
 from services.agents.sql_generator_agent import SQLGeneratorAgent
@@ -117,7 +112,7 @@ class NL2SQLService:
         history_text = self._format_history(history)
 
         # Determine DB Type and Prompts
-        db_type = connection_params.get("db_type") if connection_params else "postgresql"
+        db_type = connection_params.get("db_type") if connection_params else get_db_type()
         is_mongo = db_type == "mongodb"
 
         try:
@@ -158,7 +153,7 @@ class NL2SQLService:
 
             # ── Agent 1: Architect ──
             logger.info("── Step 1: Architect Agent ──")
-            architect_output = self._architect.run(user_query, schema=schema, history=history_text)
+            architect_output = self._architect.run(user_query, schema=schema, is_mongo=is_mongo, history=history_text)
             steps.append({
                 "agent": "Architect Agent",
                 "input_summary": f"User query: '{user_query}'",
@@ -174,12 +169,7 @@ class NL2SQLService:
 
             # ── Agent 2: SQL Generator ──
             logger.info("── Step 2: SQL Generator Agent ──")
-            generator_output = self._generator.run(
-                user_query,
-                architect_output,
-                schema=schema,
-                history=history_text,
-            )
+            generator_output = self._generator.run(user_query, architect_output, schema=schema, is_mongo=is_mongo, history=history_text)
             steps.append({
                 "agent": "Generator Agent",
                 "input_summary": f"Query + Architect plan for tables: {architect_output.selected_tables}",
@@ -192,9 +182,6 @@ class NL2SQLService:
 
             # ── Agent 3: Validator ──
             logger.info("── Step 3: Validator Agent ──")
-            if is_mongo:
-                self._validator.prompt_template = MONGO_VALIDATOR_AGENT_PROMPT
-                
             self._validator.schema = schema
             
             validator_output = self._validator.run(
@@ -202,6 +189,7 @@ class NL2SQLService:
                 generator_output.sql_query,
                 generator_output.explanation,
                 schema=schema,
+                is_mongo=is_mongo,
             )
             
             steps.append({
@@ -310,6 +298,10 @@ class NL2SQLService:
         steps = []
         logger.info(f"=== Repair Pipeline Start: '{user_query}' (Failed: {failed_sql[:80]}) ===")
 
+        # Determine DB Type and Prompts
+        db_type = connection_params.get("db_type") if connection_params else get_db_type()
+        is_mongo = db_type == "mongodb"
+
         try:
             if connection_params:
                 raw_schema = self._get_dynamic_schema(connection_params)
@@ -327,7 +319,7 @@ class NL2SQLService:
             # ── SQL Repair Agent ──
             logger.info("── SQL Repair Agent ──")
             repaired_output = self._repair_agent.run(
-                user_query, failed_sql, error_message, schema=schema
+                user_query, failed_sql, error_message, schema=schema, is_mongo=is_mongo
             )
             steps.append({
                 "agent": "SQL Repair Agent",
@@ -347,6 +339,7 @@ class NL2SQLService:
                 repaired_output.sql_query,
                 repaired_output.explanation,
                 schema=schema,
+                is_mongo=is_mongo,
             )
 
             steps.append({

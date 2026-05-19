@@ -2,7 +2,7 @@
 
 import logging
 from core.llm_client import BaseLLMClient
-from core.prompts import ARCHITECT_AGENT_PROMPT
+from core.prompts import ARCHITECT_AGENT_PROMPT, MONGO_ARCHITECT_AGENT_PROMPT
 from core.schema_cache import get_schema
 from domain.models import ArchitectOutput
 
@@ -17,11 +17,12 @@ class ArchitectAgent:
         self.prompt_template = ARCHITECT_AGENT_PROMPT
         self.schema = get_schema()
 
-    def run(self, user_query: str, schema: str | None = None, history: str = "None") -> ArchitectOutput:
+    def run(self, user_query: str, schema: str | None = None, is_mongo: bool = False, history: str = "None") -> ArchitectOutput:
         """Analyze the user query and return architecture plan."""
-        logger.info(f"[ArchitectAgent] Analyzing: '{user_query}'")
+        logger.info(f"[ArchitectAgent] Analyzing: '{user_query}' (is_mongo={is_mongo})")
 
-        prompt = ARCHITECT_AGENT_PROMPT.format(
+        prompt_template = MONGO_ARCHITECT_AGENT_PROMPT if is_mongo else ARCHITECT_AGENT_PROMPT
+        prompt = prompt_template.format(
             schema=schema or get_schema(),
             user_query=user_query,
             history=history,

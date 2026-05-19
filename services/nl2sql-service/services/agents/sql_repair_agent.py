@@ -2,7 +2,7 @@
 
 import logging
 from core.llm_client import BaseLLMClient
-from core.prompts import SQL_REPAIR_AGENT_PROMPT
+from core.prompts import SQL_REPAIR_AGENT_PROMPT, MONGO_REPAIR_AGENT_PROMPT
 from core.schema_cache import get_schema
 from domain.models import GeneratorOutput
 
@@ -22,14 +22,16 @@ class SQLRepairAgent:
         failed_sql: str,
         error_message: str,
         schema: str | None = None,
+        is_mongo: bool = False,
     ) -> GeneratorOutput:
         """Run the self-repair loop to generate corrected SQL."""
         logger.info(
             f"[SQLRepairAgent] Repairing failed query: {failed_sql[:100]}... "
-            f"Error: {error_message}"
+            f"Error: {error_message} (is_mongo={is_mongo})"
         )
 
-        prompt = self.prompt_template.format(
+        prompt_template = MONGO_REPAIR_AGENT_PROMPT if is_mongo else SQL_REPAIR_AGENT_PROMPT
+        prompt = prompt_template.format(
             schema=schema or get_schema(),
             user_query=user_query,
             failed_sql=failed_sql,

@@ -270,12 +270,20 @@ class DatabaseManager:
         if uri:
             pass
         else:
-            enc_user = urllib.parse.quote_plus(connection_params.get("username", ""))
-            enc_pass = urllib.parse.quote_plus(connection_params.get("password", ""))
+            auth_part = ""
+            username = connection_params.get("username")
+            password = connection_params.get("password")
+            if username and password:
+                enc_user = urllib.parse.quote_plus(username)
+                enc_pass = urllib.parse.quote_plus(password)
+                auth_part = f"{enc_user}:{enc_pass}@"
+            elif username:
+                enc_user = urllib.parse.quote_plus(username)
+                auth_part = f"{enc_user}@"
             
             is_srv = "mongodb.net" in connection_params.get('host', '')
             protocol = "mongodb+srv" if is_srv else "mongodb"
-            uri = f"{protocol}://{enc_user}:{enc_pass}@{connection_params.get('host', 'localhost')}"
+            uri = f"{protocol}://{auth_part}{connection_params.get('host', 'localhost')}"
             if not is_srv and connection_params.get('port'):
                 uri += f":{connection_params['port']}"
             
@@ -295,8 +303,15 @@ class DatabaseManager:
             # Ensure protocol is present
             uri = "mongodb://" + uri
             
-        # For Atlas, authSource=admin is common, but the actual data is in db_name
-        uri += "?retryWrites=true&w=majority&authSource=admin"
+        uri = uri.rstrip("?").rstrip("/")
+        proto_end = uri.find("://")
+        has_path_slash = "/" in uri[proto_end + 3:]
+        if "?" in uri:
+            uri += "&retryWrites=true&w=majority&authSource=admin"
+        else:
+            if not has_path_slash:
+                uri += "/"
+            uri += "?retryWrites=true&w=majority&authSource=admin"
 
         client = pymongo.MongoClient(uri, serverSelectionTimeoutMS=5000)
         try:
@@ -361,7 +376,42 @@ class DatabaseManager:
         import urllib.parse
         import json
         from bson import json_util
+        from typing import Any
         
+        # Clean up potential Markdown escapes like \$ or \\$
+        query_string = query_string.replace("\\$", "$").replace("\\\\$", "$")
+        # Clean up unquoted SQL-style NULL (case-insensitive) to null
+        import re
+        query_string = re.sub(
+            r'("(?:\\.|[^"\\])*")|\bNULL\b', 
+            lambda m: m.group(1) if m.group(1) else 'null', 
+            query_string, 
+            flags=re.IGNORECASE
+        )
+        
+        def _clean_pipeline_references(obj: Any) -> Any:
+            if isinstance(obj, dict):
+                new_dict = {}
+                for k, v in obj.items():
+                    # Lowercase keys starting with $ (e.g. $AVG -> $avg, $LIMIT -> $limit)
+                    new_key = k.lower() if k.startswith("$") else k
+                    
+                    if new_key == "$lookup" and isinstance(v, dict):
+                        new_lookup = {}
+                        for lookup_k, lookup_v in v.items():
+                            new_lookup_k = lookup_k.lower() if lookup_k.startswith("$") else lookup_k
+                            if new_lookup_k == "from" and isinstance(lookup_v, str) and "." in lookup_v:
+                                new_lookup[new_lookup_k] = lookup_v.split(".", 1)[1]
+                            else:
+                                new_lookup[new_lookup_k] = _clean_pipeline_references(lookup_v)
+                        new_dict[new_key] = new_lookup
+                    else:
+                        new_dict[new_key] = _clean_pipeline_references(v)
+                return new_dict
+            elif isinstance(obj, list):
+                return [_clean_pipeline_references(x) for x in obj]
+            return obj
+            
         # 1. Parse the MQL JSON payload
         try:
             mql = json.loads(query_string)
@@ -369,6 +419,9 @@ class DatabaseManager:
             pipeline = mql.get("pipeline", [])
             if not collection_name:
                 raise ValueError("MongoDB query JSON must contain a 'collection' field.")
+            
+            # Clean pipeline references (e.g. database prefixes in $lookup.from)
+            pipeline = _clean_pipeline_references(pipeline)
         except json.JSONDecodeError as e:
             logger.error(f"Failed to parse MongoDB query JSON: {e}")
             raise ValueError(f"Invalid MQL format. Expected JSON. Error: {e}")
@@ -378,28 +431,50 @@ class DatabaseManager:
         if uri:
             pass
         else:
-            enc_user = urllib.parse.quote_plus(connection_params.get("username", ""))
-            enc_pass = urllib.parse.quote_plus(connection_params.get("password", ""))
+            auth_part = ""
+            username = connection_params.get("username")
+            password = connection_params.get("password")
+            if username and password:
+                enc_user = urllib.parse.quote_plus(username)
+                enc_pass = urllib.parse.quote_plus(password)
+                auth_part = f"{enc_user}:{enc_pass}@"
+            elif username:
+                enc_user = urllib.parse.quote_plus(username)
+                auth_part = f"{enc_user}@"
             
             is_srv = "mongodb.net" in connection_params.get('host', '')
             protocol = "mongodb+srv" if is_srv else "mongodb"
-            uri = f"{protocol}://{enc_user}:{enc_pass}@{connection_params.get('host', 'localhost')}"
+            uri = f"{protocol}://{auth_part}{connection_params.get('host', 'localhost')}"
             if not is_srv and connection_params.get('port'):
                 uri += f":{connection_params['port']}"
             
-        db_name = connection_params.get('database_name')
-        if not db_name or db_name == 'default':
+        conn_db_name = connection_params.get('database_name')
+        if not conn_db_name or conn_db_name == 'default':
             if connection_params.get("connection_string"):
                 from urllib.parse import urlparse
                 parsed = urlparse(connection_params["connection_string"])
-                db_name = parsed.path.lstrip("/").split("?")[0]
-            if not db_name or db_name == 'default':
-                db_name = 'test'
-            
+                conn_db_name = parsed.path.lstrip("/").split("?")[0]
+                
+        # If the connection did not specify a DB, the schema generated models as `db_name.collection_name`
+        if not conn_db_name and "." in collection_name:
+            parts = collection_name.split(".", 1)
+            db_name = parts[0]
+            collection_name = parts[1]
+        else:
+            db_name = conn_db_name or "test"
+
         if not uri.startswith("mongodb://") and not uri.startswith("mongodb+srv://"):
             uri = "mongodb://" + uri
             
-        uri += "?retryWrites=true&w=majority&authSource=admin"
+        uri = uri.rstrip("?").rstrip("/")
+        proto_end = uri.find("://")
+        has_path_slash = "/" in uri[proto_end + 3:]
+        if "?" in uri:
+            uri += "&retryWrites=true&w=majority&authSource=admin"
+        else:
+            if not has_path_slash:
+                uri += "/"
+            uri += "?retryWrites=true&w=majority&authSource=admin"
 
         # 3. Execute
         max_rows = self._settings.QUERY_MAX_ROWS

@@ -3,7 +3,7 @@
 import json
 import logging
 from core.llm_client import BaseLLMClient
-from core.prompts import SQL_GENERATOR_AGENT_PROMPT
+from core.prompts import SQL_GENERATOR_AGENT_PROMPT, MONGO_GENERATOR_AGENT_PROMPT
 from core.schema_cache import get_schema
 from domain.models import ArchitectOutput, GeneratorOutput
 
@@ -18,15 +18,9 @@ class SQLGeneratorAgent:
         self.prompt_template = SQL_GENERATOR_AGENT_PROMPT
         self.schema = get_schema()
 
-    def run(
-        self,
-        user_query: str,
-        architect_output: ArchitectOutput,
-        schema: str | None = None,
-        history: str = "None",
-    ) -> GeneratorOutput:
+    def run(self, user_query: str, architect_output: ArchitectOutput, schema: str | None = None, is_mongo: bool = False, history: str = "None") -> GeneratorOutput:
         """Generate SQL query from architect analysis."""
-        logger.info(f"[SQLGeneratorAgent] Generating SQL for: '{user_query}'")
+        logger.info(f"[SQLGeneratorAgent] Generating query for: '{user_query}' (is_mongo={is_mongo})")
 
         architect_dict = {
             "intent": architect_output.intent,
@@ -40,7 +34,8 @@ class SQLGeneratorAgent:
             "query_plan": architect_output.query_plan,
         }
 
-        prompt = SQL_GENERATOR_AGENT_PROMPT.format(
+        prompt_template = MONGO_GENERATOR_AGENT_PROMPT if is_mongo else SQL_GENERATOR_AGENT_PROMPT
+        prompt = prompt_template.format(
             schema=schema or get_schema(),
             user_query=user_query,
             history=history,

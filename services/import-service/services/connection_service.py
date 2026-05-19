@@ -403,11 +403,30 @@ class ConnectionService:
                 ON CONFLICT(user_id) DO UPDATE SET connection_id = EXCLUDED.connection_id, activated_at = datetime('now')
             """, (user_id, conn_id))
             db.execute("UPDATE saved_connections SET last_used_at=datetime('now') WHERE id=?", (conn_id,))
+
+        try:
+            import httpx
+            settings = get_settings()
+            url = f"{settings.NL2SQL_SERVICE_URL}/schema/refresh"
+            httpx.post(url, timeout=5.0)
+            logger.info("Schema cache refresh notified after activation")
+        except Exception as e:
+            logger.warning(f"Could not notify schema refresh: {e}")
+
         return True
 
     def deactivate_all(self, user_id: str):
         with _open_db() as db:
             db.execute("DELETE FROM user_active_connections WHERE user_id = ?", (user_id,))
+
+        try:
+            import httpx
+            settings = get_settings()
+            url = f"{settings.NL2SQL_SERVICE_URL}/schema/refresh"
+            httpx.post(url, timeout=5.0)
+            logger.info("Schema cache refresh notified after deactivation")
+        except Exception as e:
+            logger.warning(f"Could not notify schema refresh: {e}")
 
     def get_active_raw(self, user_id: str, email: Optional[str] = None) -> Optional[dict]:
         """Return full row including password and mdl_manifest (internal use only)."""
@@ -421,13 +440,13 @@ class ConnectionService:
                         cur = db.execute("""
                             SELECT * FROM saved_connections
                             WHERE user_id = ? OR id IN (SELECT connection_id FROM connection_members WHERE email = ?)
-                            ORDER BY last_used_at DESC, created_at DESC LIMIT 1
+                            ORDER BY last_used_at DESC NULLS LAST, created_at DESC LIMIT 1
                         """, (user_id, email))
                     else:
                         cur = db.execute("""
                             SELECT * FROM saved_connections
                             WHERE user_id = ?
-                            ORDER BY last_used_at DESC, created_at DESC LIMIT 1
+                            ORDER BY last_used_at DESC NULLS LAST, created_at DESC LIMIT 1
                         """, (user_id,))
                     conn_row = cur.fetchone()
                     return self._parse_raw(dict(conn_row)) if conn_row else None
@@ -444,7 +463,7 @@ class ConnectionService:
             self.ensure_table()
             with _open_db() as db:
                 cur = db.execute(
-                    "SELECT * FROM saved_connections ORDER BY last_used_at DESC, created_at DESC LIMIT 1"
+                    "SELECT * FROM saved_connections ORDER BY last_used_at DESC NULLS LAST, created_at DESC LIMIT 1"
                 )
                 row = cur.fetchone()
             return self._parse_raw(dict(row)) if row else None
