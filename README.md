@@ -1,3 +1,9 @@
+<div align="right">
+  <a href="README.en.md">
+    <img src="https://img.shields.io/badge/🇬🇧_English-View_English_Version-blue?style=flat-square" alt="English Version" />
+  </a>
+</div>
+
 # 🤖 Agent SQL: Multi-Agent NL2SQL System
 
 Agent SQL là một hệ thống đa tác vụ (Multi-Agent) mạnh mẽ, được thiết kế để chuyển đổi ngôn ngữ tự nhiên thành các truy vấn SQL chính xác và thực thi chúng trực tiếp trên cơ sở dữ liệu Supabase. Dự án được xây dựng với kiến trúc microservices hiện đại, tối ưu hóa cho hiệu suất và khả năng mở rộng.
@@ -123,6 +129,22 @@ docker compose -f docker-compose.test.yml down -v
 *   **Multi-Source Connect**: Hỗ trợ kết nối 6 loại database: PostgreSQL, MySQL, MongoDB, Redis, SQLite và DuckDB.
 *   **DuckDB Support**: Kết nối file-based analytical database DuckDB — lý tưởng cho các tác vụ phân tích dữ liệu tốc độ cao.
 *   **Rich UI/UX**: Giao diện Dashboard cao cấp với khả năng hiển thị kết quả dạng bảng và biểu đồ.
+
+---
+
+## 📚 Tài liệu Tham khảo
+
+[![Google Drive — Tài liệu Dự án](https://img.shields.io/badge/Google%20Drive-Tài%20liệu%20Dự%20án-4285F4?style=for-the-badge&logo=googledrive&logoColor=white)](https://drive.google.com/drive/folders/1qgKVr80o0nFWUocK1Axt9NFIHxybCy9N)
+
+> **Toàn bộ tài liệu chính thức của dự án** — bao gồm báo cáo, slide thuyết trình, sơ đồ kiến trúc và các tài nguyên tham khảo — được lưu trữ trên Google Drive bên dưới.
+
+| Loại tài liệu | Mô tả | Truy cập |
+| :---: | :--- | :---: |
+| 📄 Báo cáo & Tài liệu | Báo cáo dự án, mô tả hệ thống, phân tích kiến trúc | [Xem trên Drive](https://drive.google.com/drive/folders/1qgKVr80o0nFWUocK1Axt9NFIHxybCy9N) |
+| 🖼️ Slide Thuyết trình | Bản trình bày seminar, demo pipeline NL2SQL | [Xem trên Drive](https://drive.google.com/drive/folders/1qgKVr80o0nFWUocK1Axt9NFIHxybCy9N) |
+| 🗂️ Tài nguyên khác | Sơ đồ hệ thống, ảnh demo, dữ liệu mẫu | [Xem trên Drive](https://drive.google.com/drive/folders/1qgKVr80o0nFWUocK1Axt9NFIHxybCy9N) |
+
+[![Mở thư mục Drive](https://img.shields.io/badge/%F0%9F%93%82%20M%E1%BB%9F%20th%C6%B0%20m%E1%BB%A5c%20Drive-Click%20v%C3%A0o%20%C4%91%C3%A2y-34A853?style=flat-square&logo=googledrive&logoColor=white)](https://drive.google.com/drive/folders/1qgKVr80o0nFWUocK1Axt9NFIHxybCy9N)
 
 ---
 
